@@ -159,6 +159,51 @@ def test_reject_signature_and_damaged_download(kit,tmp_path,monkeypatch):
     assert (root/'backends/version.txt').read_text()=='1.0.0'
 
 
+def test_cloud_signing_uses_only_disposable_key(kit,tmp_path,monkeypatch):
+    # Only the per-test key generated in kit is used. Production secrets stay outside tests.
+    script=kit/'cloud.ps1'
+    script.write_text(r"""
+$ErrorActionPreference='Stop'
+$blob=[Security.Cryptography.ProtectedData]::Unprotect(
+    [IO.File]::ReadAllBytes((Join-Path $PWD.Path '.publisher\signing.dpapi')),
+    $null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
+try {
+    $env:VIDEOVOICE_SIGNING_KEY=[Convert]::ToBase64String($blob)
+    & .\VideoVoice-Publisher.exe --pack-ci .\1.0.1.zip $args[0] .\VideoVoice-1.0.0\VideoVoice.json 'CI' 1.0.1 1.0.0 | Out-Null
+    exit $LASTEXITCODE
+} finally {
+    [Array]::Clear($blob,0,$blob.Length)
+    $env:VIDEOVOICE_SIGNING_KEY=$null
+}
+""",encoding='utf-8')
+    run(kit,PWSH,'-NoProfile','-File',script,tmp_path)
+    folder=tmp_path/'VideoVoice-1.0.1'
+    meta=update.verify(kit,(folder/update.FEED).read_bytes())
+    assert meta['version']=='1.0.1' and meta['patch']['from']=='1.0.0'
+    assert meta['patch']['size']<meta['full']['size']
+    import ci_release as ci
+    monkeypatch.setattr(ci,'ROOT',tmp_path)
+    monkeypatch.setattr(ci,'release_version',lambda:'1.0.1')
+    for sub in ('inbox','dist','base','backends'):
+        (tmp_path/sub).mkdir()
+    shutil.copyfile(kit/'1.0.1.zip',tmp_path/'inbox/VideoVoice.zip')
+    shutil.copyfile(kit/'VideoVoice-1.0.0'/update.FEED,tmp_path/'base'/update.FEED)
+    shutil.copyfile(kit/'backends'/update.EXE,tmp_path/'backends'/update.EXE)
+    checked=tmp_path/'dist'/folder.name
+    shutil.copytree(folder,checked)
+    ci.seal()
+    assert len((checked/ci.SUMS).read_text('ascii').splitlines())==3
+    (checked/meta['patch']['name']).write_bytes(b'corrupted')
+    with pytest.raises(ValueError,match='digest'):
+        ci.seal()
+    monkeypatch.delenv('VIDEOVOICE_SIGNING_KEY',raising=False)
+    args=[kit/'VideoVoice-Publisher.exe','--pack-ci',kit/'1.0.2.zip',tmp_path,
+          kit/'VideoVoice-1.0.0'/update.FEED,'test']
+    for version,previous in [('1.0.3','1.0.0'),('1.0.2','1.0.1'),('1.0.2','1.0.0')]:
+        run(kit,*args,version,previous,success=False)
+    assert not (tmp_path/'VideoVoice-1.0.2'/update.FEED).exists()
+
+
 @pytest.mark.parametrize('mode',['delta','repair','reject','rollback'])
 def test_update_cycle(kit,tmp_path,monkeypatch,mode):
     root=install(kit,tmp_path)

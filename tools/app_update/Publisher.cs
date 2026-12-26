@@ -13,12 +13,21 @@ using VideoVoice.Distribution;
 namespace VideoVoice.Releases {
     sealed class Publisher : Form {
         static readonly string Home=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-        static byte[] Sign(Release release) {
-            Contract.Validate(release);
-            byte[] payload=Contract.Utf8.GetBytes(Contract.Json.Serialize(release));
+        static byte[] SigningKey(bool cloud) {
+            if(cloud) {
+                string encoded=Environment.GetEnvironmentVariable("VIDEOVOICE_SIGNING_KEY");
+                Environment.SetEnvironmentVariable("VIDEOVOICE_SIGNING_KEY",null);
+                Contract.Require(!String.IsNullOrWhiteSpace(encoded),"Missing signing key in the release environment.");
+                return Convert.FromBase64String(encoded);
+            }
             string path=Contract.Join(Home,".publisher/signing.dpapi");
             Contract.Require(File.Exists(path),"找不到发布密钥，请在原发布电脑上运行助手。");
-            var blob=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+            return ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+        }
+        static byte[] Sign(Release release,bool cloud) {
+            Contract.Validate(release);
+            byte[] payload=Contract.Utf8.GetBytes(Contract.Json.Serialize(release));
+            var blob=SigningKey(cloud);
             try {
                 using(var rsa=new RSACryptoServiceProvider()) {
                     rsa.PersistKeyInCsp=false;
@@ -35,7 +44,7 @@ namespace VideoVoice.Releases {
             return new Package{name=Path.GetFileName(file),size=new FileInfo(file).Length,
                 sha256=Contract.HashFile(file),from=from};
         }
-        static string Generate(string zip,string output,string last,string notes) {
+        static string Generate(string zip,string output,string last,string notes,string expected=null,string previous=null) {
             Contract.Require(File.Exists(zip)&&Path.GetExtension(zip).ToLowerInvariant()==".zip","请选择正式的纯本体 ZIP。");
             Contract.Require(Directory.Exists(output),"请选择保存目录。");
             var old=String.IsNullOrWhiteSpace(last)?null:Contract.Read(last);
@@ -46,6 +55,10 @@ namespace VideoVoice.Releases {
                 string version;
                 using(var reader=new StreamReader(files[Contract.VersionFile].Open()))version=reader.ReadToEnd().Trim();
                 Contract.Require(Contract.VersionPattern.IsMatch(version),"软件版本号无效。");
+                if(expected!=null) {
+                    Contract.Require(old!=null && old.version==previous && version==expected,
+                                     "The tag, build or signed previous release does not match.");
+                }
                 if(old!=null) Contract.Require(new Version(old.version)<new Version(version),"新版本号必须高于旧版。");
                 using(var verify=ZipFile.OpenRead(zip)) {
                     foreach(var entry in verify.Entries) {
@@ -80,7 +93,8 @@ namespace VideoVoice.Releases {
                     }
                     r.patch=Describe(patch,old.version);
                 }
-                File.WriteAllBytes(Path.Combine(dir,Contract.Filename),Sign(r));
+                if(expected!=null) Contract.Require(r.patch!=null,"A delta archive is required for CI.");
+                File.WriteAllBytes(Path.Combine(dir,Contract.Filename),Sign(r,expected!=null));
                 return dir;
             }
         }
@@ -141,6 +155,10 @@ namespace VideoVoice.Releases {
         static int Main(string[] args) {
             if(args.Length>0) {
                 try {
+                    if(args.Length==7 && args[0]=="--pack-ci") {
+                        Generate(args[1],args[2],args[3],args[4],args[5],args[6]);
+                        return 0;
+                    }
                     if(args.Length!=5 || args[0]!="--pack")return 2;
                     Generate(args[1],args[2],args[3]=="-"?"":args[3],args[4]); return 0;
                 }catch(Exception e){using(var s=Console.OpenStandardError()){byte[] b=Contract.Utf8.GetBytes(e.Message);s.Write(b,0,b.Length);}return 1;}

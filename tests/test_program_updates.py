@@ -59,6 +59,7 @@ def test_default_release_endpoint_and_check_persistence(tmp_path,monkeypatch):
     configure(app)
     w=Studio(tmp_path)
     seen=[]
+    monkeypatch.setattr(update,'newer',lambda v:v=='2.1.0')
     info=dict(product='VideoVoice-win-x64-stable-v1',version='2.1.0',published='2027-01-01',notes='更好的配音体验',
               patch=None,full=dict(name='VideoVoice-2.1.0-win-x64.zip',size=5123))
     def fake(root,source):
@@ -145,6 +146,7 @@ def test_daily_initial_address_and_manual_check(tmp_path,monkeypatch):
 
 @pytest.mark.parametrize('cancel',[False,True])
 def test_dialog_uses_save_before_handoff(tmp_path,monkeypatch,cancel):
+    monkeypatch.setattr(update,'newer',lambda v:v=='999.0.0')
     app=QApplication.instance() or QApplication([])
     w=Studio(tmp_path)
     mon=w.program_monitor

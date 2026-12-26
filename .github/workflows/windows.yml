@@ -1,0 +1,138 @@
+name: VideoVoice Windows
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+# A branch build or a manual run can never enter the signing and publication jobs.
+permissions:
+  contents: read
+
+concurrency:
+  group: vv-${{ github.event_name == 'push' && github.ref_type == 'tag' && 'stable-publish' || github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  GH_NO_UPDATE_NOTIFIER: '1'
+
+jobs:
+  build:
+    name: Build and test Windows x64
+    if: ${{ !github.event.deleted }}
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Restore verified native backends and set the tag version
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'native-v1.0.0.zip'
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 3 --output $archive 'https://github.com/ZhiBai6/VideoVoice/releases/download/v1.0.0/VideoVoice-1.0.0-win-x64.zip'
+          if ($LASTEXITCODE) { throw 'Native backend download failed' }
+          python -I tools/ci_release.py prepare $archive
+      - name: Install Windows dependencies
+        run: 'python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-dev.txt'
+      - name: Compile main executable, updater and publisher
+        run: python -B tools/build.py
+      - name: Test including a disposable signing key and HTTPS update cycle
+        run: python -B -m pytest -q -rs --tb=short
+      - name: Smoke-test the compiled executable
+        run: python -I tools/ci_release.py smoke
+      - name: Package without model weights or developer files
+        run: python -B tools/portable.py --lite VideoVoice.zip
+      - name: Pass tested package to an isolated runner
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository_id == '1511996555'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-build
+          path: VideoVoice.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  sign:
+    name: Sign manifest and build delta
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository_id == '1511996555'
+    runs-on: windows-2025
+    environment: videovoice-release
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-build
+          path: inbox
+      - name: Rebuild release tools without running the package
+        run: ./tools/app_update/build.ps1 -NoIcon
+      - name: Verify tag, latest release and previous signature
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I tools/ci_release.py base
+      - name: Sign this release
+        shell: pwsh
+        env:
+          VIDEOVOICE_SIGNING_KEY: ${{ secrets.VIDEOVOICE_SIGNING_KEY }}
+          VERSION: ${{ steps.base.outputs.version }}
+          PREVIOUS: ${{ steps.base.outputs.previous }}
+        run: |
+          $message = "VideoVoice $env:VERSION · Windows x64。可从 $env:PREVIOUS 增量更新，保留模型、个人音色与草稿。"
+          & .\VideoVoice-Publisher.exe --pack-ci .\inbox\VideoVoice.zip .\dist .\base\VideoVoice.json $message $env:VERSION $env:PREVIOUS | Out-Null
+          if ($LASTEXITCODE) { throw 'Package signing failed' }
+      - name: Verify signature, full package and delta against the previous version
+        run: python -I tools/ci_release.py seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-release
+          path: dist/VideoVoice-${{ steps.base.outputs.version }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Verify uploaded assets and publish GitHub Release
+    needs: sign
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository_id == '1511996555'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-release
+          path: signed
+      - name: Compile independent verifier
+        run: ./tools/app_update/build.ps1 -NoIcon
+      - name: Create draft, check GitHub SHA-256 digests and publish as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I tools/ci_release.py publish

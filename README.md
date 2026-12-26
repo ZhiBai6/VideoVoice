@@ -27,11 +27,33 @@ Start-Process -FilePath .\VideoVoice.exe -ArgumentList '--self-test','--model-ch
 
 分发助手独立于配音程序，源码位于 tools/distribute。用 Windows .NET Framework 的 csc.exe 编译，需先生成 .build/VideoVoice.ico。固定清单对应原多引擎版、测速版、克隆版及首个按需下载版。将来新增运行库时优先用新的正式本体 ZIP 作为源。助手不会删除目标电脑上的旧文件，若新版本要求移除旧组件应使用新文件夹全新解压。
 
-## 软件本体更新与本地发布
+## 软件本体更新与发布
 
 默认更新源为 `ZhiBai6/VideoVoice`，由 `src/app_version.py` 中的 `DEFAULT_REPO` 指定。在“软件更新”中可以恢复默认、改用其他公开 GitHub 仓库或 HTTPS 目录，清空并保存即可停用。可在首次启动前把一行地址写到 VideoVoice.exe 旁的 UTF-8 文件 `update-source.txt`。本机已保存的 `data/software-update.json` 优先，包括用户主动清空地址的选择。地址中不可包含凭据和查询参数。清单、ZIP 必须允许匿名 HTTPS 下载，并通过内置公钥校验。
 
-### 生成新版
+### GitHub Actions 自动发布
+
+[Windows 工作流](https://github.com/ZhiBai6/VideoVoice/actions/workflows/windows.yml) 在推送到 `main`、向 `main` 提交拉取请求或手动运行时执行构建、测试和启动检查。以上操作不会发布版本，也不会读取正式签名密钥。
+
+发布前请确认工作区里的改动已经提交，并选择一个高于最新正式版的三段式版本号。例如，从 1.0.0 升级到 1.0.1 时，在准备发布的提交上运行
+
+```powershell
+git push origin main
+git tag -a v1.0.1 -m "VideoVoice 1.0.1"
+git push origin v1.0.1
+```
+
+推送版本标签将触发正式发布。工作流只在云端检出的副本中按标签写入版本号，无需手改 `src/app_version.py`。使用 `v主版本.次版本.修订号`，每段最多五位，不带前导零或预发布后缀。不要重复使用旧标签。
+
+1. 构建任务在 Windows x64 上打包主程序，重新编译更新器和发布助手，运行测试和打包后的启动自检。为减小增量包，复用经 SHA-256 校验的 v1.0.0 中的 FFmpeg、千问 CPU 和 Vulkan 程序。请保留该版的完整本体附件。修改 `tools/qwen_worker.cpp` 时须同步重建后端、更新 `tools/ci_release.py` 中的固定来源与摘要，检查未通过时将停止构建。
+2. 签名任务在独立运行器上核验上一个正式版的签名清单，用受限环境 `videovoice-release` 中的 `VIDEOVOICE_SIGNING_KEY` 生成增量包和 RSA/SHA-256 签名清单。只有签名步骤接收密钥。该签名由 VideoVoice 客户端验证，Windows Authenticode 代码签名需另行配置。
+3. 发布任务创建草稿，检查完整本体、上一版到新版的增量包、`VideoVoice.json` 和 `SHA256SUMS.txt` 四个附件。远端摘要、标签提交和上个版本均与预期一致后，再将草稿发布为最新正式版。客户端从固定地址获取更新，跳版本时可下载完整本体。
+
+若任务失败，在 Actions 查看失败步骤。网络故障可重新运行任务。若已存在同名草稿，先核对其内容和失败原因，处理未完成的草稿后再重试。工作流不会覆盖同名正式版。已发布版本有问题时，请修复后发布更高版本。
+
+仓库管理员应限制能够推送版本标签和修改工作流的人员。环境的部署规则仅放行 `v*.*.*` 标签，禁用分支访问。保留本机发布密钥和账户恢复资料，切勿提交 `.publisher` 目录、上传到 Release 或保存到 Actions 构建产物。有关权限配置可参阅 [GitHub 环境部署规则](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)。
+
+### 本机手动发布（备用）
 
 1. 在原发布电脑的原 Windows 账户下工作。备份并保护 `.publisher` 和账户恢复资料。私钥通过 [Windows DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata?view=netframework-4.8.1) 绑定当前用户，仅复制加密文件无法保证在新账户或重装后恢复。切勿分发该目录，也不要用新密钥覆盖。源码只保留 `tools/app_update/release-public.xml` 作为编译进更新程序的公钥。私钥丢失或更换后需要另行向客户端分发带新公钥的可信本体。
 2. 修改 `src/app_version.py` 的三段式数字版本号，须高于旧版。按上面的命令在关闭 VideoVoice 后重新构建并生成一个新的纯本体 ZIP。建议用短路径，避免旧版 .NET 的路径长度限制。构建依赖 .NET Framework 4.8、PowerShell 和本项目的 Python 环境，安装端无需开发环境。

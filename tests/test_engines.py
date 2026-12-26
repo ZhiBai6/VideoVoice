@@ -81,7 +81,10 @@ def test_melo_model_and_conversion(tmp_path):
     assert 17000 < len(faster) < 21000
 
 
-@pytest.mark.skipif(not (models.parent/'backends'/'qwen-cpu.exe').exists(),reason='Build Qwen backend')
+@pytest.mark.skipif(not ((models.parent/'backends'/'qwen-cpu.exe').is_file() and
+                        (models/'qwen3-tts-0.6b/qwen-talker-0.6b-customvoice-Q8_0.gguf').is_file() and
+                        (models/'qwen3-tts-0.6b/qwen-tokenizer-12hz-Q8_0.gguf').is_file()),
+                    reason='Requires the Qwen CPU backend and preset model weights')
 def test_qwen_cpu_integration(tmp_path):
     r=Renderer(models,tmp_path)
     try:
