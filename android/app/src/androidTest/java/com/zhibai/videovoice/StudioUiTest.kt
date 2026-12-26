@@ -1,0 +1,102 @@
+package com.zhibai.videovoice
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.zhibai.videovoice.domain.Model
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class StudioUiTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    private fun tap(text: String) {
+        ui.waitUntil(5_000) { ui.onNodeWithText(text).isDisplayed() }
+        ui.onNodeWithText(text).performClick()
+    }
+    private fun visible(text: String) = ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun await(text: String) = ui.waitUntil(90_000) { visible(text) }
+
+    private fun studio(): StudioViewModel {
+        ui.waitUntil(15_000) { !visible("正在打开工作室") }
+        return ui.runOnIdle { ViewModelProvider(ui.activity)[StudioViewModel::class.java] }
+    }
+
+    private fun selectKokoro() {
+        val vm = studio()
+        assumeTrue(Model.SMALL in vm.inventory.installed)
+        ui.runOnIdle { vm.chooseModel(Model.SMALL) }
+    }
+
+    @Test fun browsingCatalogAndDecliningDownloadDoesNotInstallAnything() {
+        val vm = studio()
+        val before = vm.inventory
+        tap(if (vm.selectedModel == null) "选择模型" else "模型管理")
+        tap("千问 · 克隆")
+        fun card(model: Model) = ui.onNode(hasText(model.title) and !hasClickAction()).assertExists()
+        card(Model.CLONE)
+        card(Model.QWEN)
+        tap("Kokoro / Melo")
+        card(Model.FULL)
+        card(Model.SMALL)
+        card(Model.MELO)
+        if (before.installed.isEmpty() && before.partial.isEmpty()) {
+            ui.onAllNodesWithText("下载").onFirst().performScrollTo().performClick()
+            await("确认下载")
+            tap("取消")
+            ui.onNodeWithText("确认下载").assertDoesNotExist()
+        }
+        ui.onNodeWithContentDescription("关闭").performClick()
+        ui.runOnIdle { org.junit.Assert.assertEquals(before, vm.inventory) }
+    }
+
+    @Test fun mixVoicesSaveThenRestore() {
+        selectKokoro()
+        ui.onNodeWithTag("editor").performTextClearance()
+        ui.onNodeWithTag("editor").performTextReplacement("你好。银行。")
+        tap("逐句调整")
+        ui.onNodeWithContentDescription("编辑第 2 句").performClick()
+        tap("指定音色")
+        tap("男声 (45)")
+        tap("男声 01")
+        ui.onNode(hasSetTextAction()).performTextReplacement("银航。")
+        tap("保存修改")
+        ui.onNodeWithText("男声 01  ·  读作 银航。").assertExists()
+        tap("试听首句")
+        await("片段试听")
+        ui.onNodeWithContentDescription("关闭试听").performClick()
+        tap("生成配音")
+        await("导出作品")
+        tap("导出作品")
+        tap("MP3 音频")
+        ui.onNodeWithText("保存到文件").assertIsDisplayed()
+        ui.onNodeWithContentDescription("关闭").performClick()
+        tap("清空")
+        ui.onNode(hasText("清空") and hasAnyAncestor(isDialog())).performClick()
+        tap("作品")
+        ui.onAllNodesWithText("你好。").onFirst().performClick()
+        await("导出作品")
+        tap("逐句调整")
+        ui.onNodeWithText("男声 01  ·  读作 银航。").assertExists()
+        ui.activityRule.scenario.recreate()
+        await("导出作品")
+        ui.onNodeWithText("男声 01  ·  读作 银航。").assertExists()
+    }
+
+    @Test fun cancelReturnsToEditableScript() {
+        selectKokoro()
+        val text = "这是一条取消测试文案。".repeat(12)
+        ui.onNodeWithTag("editor").performTextReplacement(text)
+        tap("生成配音")
+        await("取消")
+        tap("取消")
+        ui.waitUntil(90_000) { ui.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithTag("editor").assertTextEquals(text)
+        ui.onNodeWithText("生成配音").assertIsDisplayed()
+        ui.onNodeWithText("导出作品").assertDoesNotExist()
+    }
+}

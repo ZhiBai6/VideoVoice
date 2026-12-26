@@ -1,0 +1,106 @@
+# VideoVoice 安卓离线版 1.1.0
+
+这是独立的 Android Studio 工程。安卓端使用 Kotlin、Jetpack Compose、sherpa-onnx 与 qwentts.cpp。不调用电脑版的脚本、服务或程序，单独管理签名、模型、个人音色、草稿与作品。APK 不内置模型，构建也不下载模型。
+
+## 安装与首次配音
+
+下载 [安卓签名安装包](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.0/VideoVoice-1.1.0-android.apk) 或查看 [安卓发布页和校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.1.0)。在手机上打开 APK，按系统提示安装。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。覆盖同签名的 1.0.0 后可播放和导出旧作品，如需重新生成，请另装模型。用户操作详见 [使用说明](使用说明.txt)。
+
+1. 点「选择模型」或「模型管理」。在「Kokoro / Melo」和「千问 · 克隆」间切换。
+2. 在需要的模型上点「下载」并确认，或点「本地导入」。新装模型需点「选用」。同机已有的旧版草稿可恢复之前选用的模型与逐句设置。
+3. 使用千问 Base 时先创建个人音色。输入文案或点「填入示例」，点「试听首句」后生成配音。右上角「作品」可找回已完成的音频与文案。
+
+### 可选模型
+
+| 模型 | 适合用途 | 首次传输约需 | 本地导入文件 |
+| --- | --- | ---: | --- |
+| Kokoro 1.1 INT8 | 55 个女声、45 个男声，较省内存 | 140.2 MiB | [kokoro-int8-multi-lang-v1_1.tar.bz2](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2) |
+| MeloTTS | 单一女声，中英文混读 | 159.5 MiB | [vits-melo-tts-zh_en.tar.bz2](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2) |
+| Kokoro 1.1 全精度 | 与 INT8 共用音色编号 3–102 | 348.0 MiB | [kokoro-multi-lang-v1_1.tar.bz2](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) |
+| Qwen3-TTS 0.6B CustomVoice Q8 | 9 个预设音色 | 1201.4 MiB | [qwen-talker-0.6b-customvoice-Q8_0.gguf](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-customvoice-Q8_0.gguf?download=true) 和共享组件 |
+| Qwen3-TTS 0.6B Base Q8 | 录音克隆和个人旁白 | 1224.3 MiB | [qwen-talker-0.6b-base-Q8_0.gguf](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf?download=true) 和共享组件 |
+
+共享组件为 [qwen-tokenizer-12hz-Q8_0.gguf](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true)，大小约 277.7 MiB。两个千问同时安装时只保留一份相同版本的共享组件。手机上使用 CPU 推理，建议千问使用 6 GB 或更大内存，长文先分段试录。具体耗时取决于手机的处理器、剩余内存和温度。
+
+可在应用内按需下载，也可以通过上表下载所需文件，复制到手机后断网导入。不要解压模型包。系统文档选择器支持一次多选或分次选择。首次导入千问时需要一个主模型与共享组件。应用只接受目录中已有校验信息的受支持模型。导入新版前可手动检查一次更新。
+
+### 下载、更新和移除
+
+- 启动、编辑、克隆、合成、播放和导出均不需要连接模型服务。只有用户手动检查版本或确认下载时才访问 [sherpa-onnx 语音模型发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) 和 [Serveurperso 的 Qwen3-TTS GGUF 仓库](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF)。检查更新只更新目录元数据。未安装的模型不会因检查更新而下载。
+- `domain/Model.kt` 记录兼容文件名、版本、字节数、SHA-256 和千问初始版本的提交号。更新仅识别相同系列和格式的新发布文件。下载时限制 HTTPS 主机并核对续传位置。途中取消或断网可保留进度，支持手动清除缓存。
+- `models/ModelLibrary.kt` 在私有目录校验、解压和加载模型。非克隆模型还要试合成。克隆模型在安装时验证引擎加载，创建音色时才处理用户授权的录音。就绪后原子切换版本指针。安装失败保留旧版本。移除模型只影响再次生成，不删除作品和个人音色。
+- 下载与安装需要足够空间容纳压缩包、展开后的新版本以及当前版本。手动导入时系统「下载」目录会另有一份文件，确认已安装后可自行清理。
+
+### 个人音色与隐私
+
+「千问 · 音色克隆」支持录制或导入 3–30 秒的单人语音。只使用本人或有授权的声音。点击「开始录音」才会请求麦克风权限，进入后台停止录音。导入上限 40 MiB，推荐 16 位 PCM WAV。其他压缩音频由系统解码器处理。可回听和移除参考音频。请为每段参考音确认授权。
+
+- 不填原文时保存说话人特征。准确填写原文时，另存原文和参考语音编码供推理使用。二者都属于敏感的个人数据。原始录音在内存中处理，不保存录音副本，不向模型服务发送录音、文案或音色。
+- 音色保存在应用私有的 `noBackupFilesDir/profiles`。删除个人音色会移除对应特征和原文，已有的配音成品仍可播放。外部源文件和已分享的副本需在原位置单独管理。电脑版个人音色存档不能直接导入。
+- 应用不申请全盘读写权限，使用系统文档选择器读写指定文件。通过分享面板授予接收方单个文件的临时读取权限。系统备份与设备迁移已禁用。卸载、清除应用数据前请先导出作品。
+
+### 文案、试听和作品
+
+支持输入或导入 TXT、SRT 文件，最多 1 MiB。支持 UTF-8、带字节序标记的 UTF-16 和 GB18030。单次最多 10000 个 UTF-16 代码单元，长句拆分后每句最多 42 个。全局和逐句音色可分别设置。自定义读音只影响朗读。语速为 0.65–1.55 倍，音量为 10%–160%，句间隔为 0–2 秒。
+
+SRT 输入只提取文案，输出使用原文并按音频实际采样点重新计时。WAV 为 24 kHz、单声道、16 位 PCM。MP3 在本机按需编码为 128 kbps。需要精确对齐时推荐 WAV 和 SRT。生成和安装时请保持在前台。
+
+## 构建
+
+### 本机离线重建
+
+从 VideoVoice 根目录运行以下命令，需要 PowerShell 7 和 JDK 17。
+
+```powershell
+pwsh -NoProfile -File .\android\build.ps1 -Offline
+```
+
+已准备的 SDK、Gradle 缓存、sherpa-onnx AAR 和两种架构的原生库放在 `android/.local/`，离线构建会复用它们。修改原生实现后应先按下节重新编译。调试包在 `app/build/outputs/apk/debug/app-debug.apk`，包名后缀为 `.debug`。未签名的发行包在 `app/build/outputs/apk/release/app-release-unsigned.apk`。
+
+### 在新的开发环境构建
+
+安装 JDK 17、Python 3.10 或更新版本、Android SDK Platform 36、Build Tools 35.0.0、NDK r29、CMake 3.31.6 和 Ninja。设置 `ANDROID_HOME`，如 NDK 不在 SDK 的 `ndk/29.0.14206865` 下，请显式设置 `ANDROID_NDK_HOME`。CMake 与 Ninja 可放在 SDK 的 `cmake/3.31.6/bin` 或 PATH。首次准备原生库和 Gradle 依赖需要网络。
+
+```powershell
+Set-Location android
+python -B prepare.py
+.\gradlew.bat test lintRelease assembleDebug verifyReleaseApk
+```
+
+也可从根目录运行 `pwsh -NoProfile -File .\android\build.ps1`。首次用 Android Studio 打开本目录前先运行 `prepare.py`。工程使用 Gradle 8.11.1、Android Gradle Plugin 8.10.1 与 Kotlin 2.1.21。其他系统可在本目录运行 `python3 prepare.py` 和 `sh gradlew test lintRelease assembleDebug verifyReleaseApk`。
+
+准备脚本按固定 SHA-256 校验 [sherpa-onnx 1.13.8 安卓库](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.8)、[qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp/tree/f7e9ad57e01b2fb6a3f55785d683e09a19cc0153) 和 [ggml](https://github.com/ServeurpersoCom/ggml/tree/9b044a1dabb929ba14444fab3fdff5ddebe067ee)。脚本在 `.local/sources/mobile` 生成单独的 CPU 版本，直接映射大块只读权重，使用 2048 上下文，关闭后端动态搜索。原始源码和电脑端均保持原样。`native/bridge.cpp` 封装 JNI。每次只加载一个引擎，切换模型或空闲转入后台会释放它。
+
+### 签名与升级
+
+本机已创建独立的安卓签名。后续发布需同时递增 `app/build.gradle` 的 `versionCode` 和 `versionName`，更新版本说明，重新构建后在项目根目录执行以下命令。
+
+```powershell
+pwsh -NoProfile -File .\android\sign.ps1
+```
+
+脚本会检查 16 KiB 对齐、签名并验签，在 `android/dist/` 写入 APK 和 SHA-256 文件。已存在同名文件时会停止。仅在全新的独立发布环境首次创建密钥时使用 `-CreateKey`。
+
+**请妥善备份 `android/.signing/`。** 签名库为 `android.p12`，密码文件 `android.dpapi` 绑定创建它的 Windows 用户。换机或重装系统前应在该用户下安全备份可恢复的密钥及密码。仅复制 DPAPI 密文不能保证跨电脑恢复。应用升级必须沿用相同签名。不要向他人分发签名目录、开发缓存或私有数据。
+
+## 验证
+
+- `test` 覆盖文案、逐句切换、时间轴、重采样、变速、音色存储、MP3、模型安装和更新、断点续传校验、取消、损坏文件和共享组件清理。使用小型本地测试包验证更新成功和回滚，无需发布远程测试版本。
+- `verifyReleaseApk` 检查两种架构的引擎，阻止模型或私有数据误入发行包。可用 Build Tools 的 `apksigner verify --verbose --print-certs` 和 `zipalign -c -P 16 4` 复核签名与对齐。
+- 在专用测试设备上执行 `.\gradlew.bat connectedDebugAndroidTest`。设备测试会写入调试应用的草稿与作品。模型测试按已安装的文件启用。要运行完整测试，先安装调试包并导入 Kokoro 量化版及两款千问，再断网执行。也可安装 `assembleDebugAndroidTest` 生成的测试 APK 后使用以下命令。克隆测试的参考音来自千问预设合成，不读取个人录音。
+
+```powershell
+adb shell am instrument -w com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+### 1.1.0 验证记录
+
+- Debug、Release 各通过全部 17 项 JVM 测试，两种构建的 Lint 检查通过。签名包通过 APK v2、v3 验签。两种架构共 8 个原生库的 ELF 加载段和 APK 中的存放位置通过 16 KiB 对齐检查。
+- Android 15 x86_64 模拟器上通过 6 项设备测试。检查了完整的千问预设合成及有原文、无原文两种克隆。另在空安装上复测了拒绝下载。实际使用模型管理界面完成了手动检查、MeloTTS 断点续传、两种 Kokoro 导入、千问下载中断与 GGUF 本地安装。
+- 在同一台设备上用签名包覆盖 1.0.0，断网恢复和播放原有作品。在未授权麦克风的情况下导入 7.3 秒的合成参考音，创建个人音色。重启后用不同文案合成两句配音，系统文件选择器实际导出了 WAV、MP3 和 SRT。移除模型和个人音色后已生成的作品仍可播放。
+- Android 8.0 x86_64 模拟器上通过 6 项兼容性测试，涵盖千问 JNI 加载、WAV 和 MP3 参考音频解码、版本解析、作品恢复和取消下载。签名包还验证了本地安装 Kokoro 量化版、断网生成与重启恢复。该设备未测试完整的千问推理。
+- 测试参考音是合成语音。未使用真人录音，未连接 ARM64 实体设备，也未验证真实麦克风收音效果。没有在应用中接入远程语音服务。
+
+## 第三方组件
+
+点主界面顶部的「离线」可查看开源许可。除上面的原生依赖，还包括 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)、[MeloTTS](https://github.com/myshell-ai/MeloTTS)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[eSpeak NG](https://github.com/espeak-ng/espeak-ng)、[Jump3r](https://repo.maven.apache.org/maven2/de/sciss/jump3r/1.0.5/)、[Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) 和 [AndroidX](https://android.googlesource.com/platform/frameworks/support/)。
