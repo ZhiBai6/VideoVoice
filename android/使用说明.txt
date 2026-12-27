@@ -1,11 +1,17 @@
-VideoVoice 安卓离线配音 1.1.0
+VideoVoice 安卓离线配音 1.1.1
 
 第一次使用
 
-1. 在 Android 8.0 及以上的 64 位系统（ARM64 或 x86_64）上打开 VideoVoice-1.1.0-android.apk，按系统提示安装。可直接覆盖同签名的 1.0.0，保留草稿和作品。
+1. 在 Android 8.0 及以上的 64 位系统（ARM64 或 x86_64）上打开 VideoVoice-1.1.1-android.apk，按系统提示安装。可直接覆盖同签名的 1.0.0 或 1.1.0，保留草稿和作品。
 2. APK 不含语音模型。点「选择模型」或「模型管理」，按需下载一个模型，或从手机本地导入。安装完成后点「选用」。从 1.0.0 升级时，如需沿用之前的音色，请安装 Kokoro 量化版。
 3. 想快速试用可先选 Kokoro 量化版。要克隆声音，请切到「千问 · 克隆」，选择「千问 · 音色克隆」。两个千问模型可以各自使用。
 4. 选好模型和音色后就能断网工作，不需要登录、连接电脑或使用 API 密钥。
+
+应用更新
+
+1. 1.1.0 及更早的版本需先手动安装本版。请直接覆盖安装，不要卸载旧版。
+2. 在首页点「关于」→「检查应用更新」。联网仅查询安卓正式版。若有新版，点下载按钮后才会获取安装包。
+3. 通过文件、版本和签名验证后，点「保存安装包」，选择手机上的目录。打开保存的 APK，按系统提示确认安装。
 
 模型与下载
 
@@ -17,12 +23,29 @@ Kokoro 全精度版  约 348 MiB，音色编号与量化版通用
 
 两个千问模型共享约 278 MiB 的语音组件。两者都安装约占 2.10 GiB。千问在手机 CPU 上合成较慢，建议使用内存 6 GB 或更大的设备，先试一两句。安装或更新时需留出额外空间用于校验和解压。
 
-应用不会自动检查更新或下载。手动点「检查更新」仅获取版本信息。出现「更新」后由你决定是否确认。可取消下载，稍后点「继续下载」。要删除未完成的文件，请点「清除缓存」。校验或加载失败会保留原版。点已装模型的垃圾桶可移除模型，原有作品、草稿和个人音色会保留。
+点「模型管理」→「下载线路」。默认「自动」优先使用镜像 1，失败时依次尝试镜像 2 和原站。也可以选择固定线路，应用会记住选择。下载慢时可先取消，换线后点「继续下载」。服务器不支持续传时会重新下载该文件。
+
+镜像 1 使用 gh-proxy.com 和 hf-mirror.net，镜像 2 使用 ghproxy.net 和 hf-mirror.com。它们是第三方镜像，速度和可用性因网络而异。
+
+应用不会自动检查更新或下载。手动点「检查模型更新」仅获取版本信息。若原站暂时无法连接，镜像只核对已知版本。出现「更新」后由你决定是否确认。可取消下载，稍后点「继续下载」。要删除未完成的文件，请点「清除缓存」。校验或加载失败会保留原版。点已装模型的垃圾桶可移除模型，原有作品、草稿和个人音色会保留。
 
 从本地导入
 
-可从项目安卓说明页的「可选模型」表格下载需要的文件。已有本地「可选模型」文件夹时，直接复制所需文件到手机即可。点模型管理页的「本地导入」，用系统文件选择器选择原文件。无需解压或改名。
-https://github.com/ZhiBai6/VideoVoice/tree/android-v1.1.0/android#可选模型
+可用以下镜像地址下载需要的文件。已有本地「可选模型」文件夹时，直接复制所需文件到手机即可。点模型管理页的「本地导入」，用系统文件选择器选择原文件。无需解压或改名。
+旧版 Kokoro 文件仍可导入。
+
+Kokoro 量化版
+https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2
+MeloTTS
+https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2
+Kokoro 全精度版
+https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2
+千问共享组件
+https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true
+千问预设音色
+https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-customvoice-Q8_0.gguf?download=true
+千问音色克隆
+https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf?download=true
 
 • Kokoro 或 MeloTTS 选对应的一个 .tar.bz2 文件。
 • 千问音色克隆选 qwen-tokenizer-12hz-Q8_0.gguf 和 qwen-talker-0.6b-base-Q8_0.gguf。
@@ -49,4 +72,4 @@ https://github.com/ZhiBai6/VideoVoice/tree/android-v1.1.0/android#可选模型
 
 连接与隐私
 
-应用只在手动检查或确认下载模型时访问 GitHub 或 Hugging Face。若无法连接，请使用本地导入。配音、文案、参考音频和个人音色不会上传到模型下载服务。选择网盘文件或主动分享时，相关文件由你选择的服务或应用处理。点顶部「离线」可查看提示和开源许可。
+应用只在手动检查更新或下载时访问 GitHub、Hugging Face 或其镜像。若无法连接，请使用本地导入。配音、文案、参考音频和个人音色不会上传到模型下载服务。选择网盘文件或主动分享时，相关文件由你选择的服务或应用处理。点顶部「关于」可查看提示和开源许可。

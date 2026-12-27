@@ -1,32 +1,43 @@
-# VideoVoice 安卓离线版 1.1.0
+# VideoVoice 安卓离线版 1.1.1
 
 这是独立的 Android Studio 工程。安卓端使用 Kotlin、Jetpack Compose、sherpa-onnx 与 qwentts.cpp。不调用电脑版的脚本、服务或程序，单独管理签名、模型、个人音色、草稿与作品。APK 不内置模型，构建也不下载模型。
 
 ## 安装与首次配音
 
-下载 [安卓签名安装包](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.0/VideoVoice-1.1.0-android.apk) 或查看 [安卓发布页和校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.1.0)。在手机上打开 APK，按系统提示安装。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。覆盖同签名的 1.0.0 后可播放和导出旧作品，如需重新生成，请另装模型。用户操作详见 [使用说明](使用说明.txt)。
+下载 [安卓签名安装包](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.1/VideoVoice-1.1.1-android.apk)（[镜像下载](https://gh-proxy.com/https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.1/VideoVoice-1.1.1-android.apk)） 或查看 [安卓发布页和校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.1.1)。在手机上打开 APK，按系统提示安装。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。覆盖同签名的 1.0.0 后可播放和导出旧作品，如需重新生成，请另装模型。用户操作详见 [使用说明](使用说明.txt)。
 
 1. 点「选择模型」或「模型管理」。在「Kokoro / Melo」和「千问 · 克隆」间切换。
 2. 在需要的模型上点「下载」并确认，或点「本地导入」。新装模型需点「选用」。同机已有的旧版草稿可恢复之前选用的模型与逐句设置。
 3. 使用千问 Base 时先创建个人音色。输入文案或点「填入示例」，点「试听首句」后生成配音。右上角「作品」可找回已完成的音频与文案。
 
-### 可选模型
+## 应用更新
+
+1. **1.1.0 或更早版本**需先手动下载并覆盖安装一次 1.1.1。保留原应用即可保留草稿、作品、已安装的 1.1.0 模型和个人音色。
+2. 从 1.1.1 开始，点首页顶部「关于」→「检查应用更新」。仅在点击后联网，检查不会自动下载安装包。
+3. 如有新版，点下载按钮。通过 SHA-256、应用包名、版本号和签名检查后，点「保存安装包」。从系统文件管理器打开保存的 APK，按系统提示确认安装。无需卸载原版。
+
+检查只读取 [VideoVoice 发布列表](https://github.com/ZhiBai6/VideoVoice/releases) 中的 `android-v主版本.次版本.修订号` 正式版。GitHub 接口不可用时尝试备用镜像。忽略 Windows 标签、草稿和预发布版。APK 下载依次尝试两个 GitHub 镜像和原站，应用不申请安装权限。
+
+## 可选模型
 
 | 模型 | 适合用途 | 首次传输约需 | 本地导入文件 |
 | --- | --- | ---: | --- |
-| Kokoro 1.1 INT8 | 55 个女声、45 个男声，较省内存 | 140.2 MiB | [kokoro-int8-multi-lang-v1_1.tar.bz2](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2) |
-| MeloTTS | 单一女声，中英文混读 | 159.5 MiB | [vits-melo-tts-zh_en.tar.bz2](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2) |
-| Kokoro 1.1 全精度 | 与 INT8 共用音色编号 3–102 | 348.0 MiB | [kokoro-multi-lang-v1_1.tar.bz2](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) |
-| Qwen3-TTS 0.6B CustomVoice Q8 | 9 个预设音色 | 1201.4 MiB | [qwen-talker-0.6b-customvoice-Q8_0.gguf](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-customvoice-Q8_0.gguf?download=true) 和共享组件 |
-| Qwen3-TTS 0.6B Base Q8 | 录音克隆和个人旁白 | 1224.3 MiB | [qwen-talker-0.6b-base-Q8_0.gguf](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf?download=true) 和共享组件 |
+| Kokoro 1.1 INT8 | 55 个女声、45 个男声，较省内存 | 140.3 MiB | [kokoro-int8-multi-lang-v1_1.tar.bz2](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2) |
+| MeloTTS | 单一女声，中英文混读 | 159.5 MiB | [vits-melo-tts-zh_en.tar.bz2](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-melo-tts-zh_en.tar.bz2) |
+| Kokoro 1.1 全精度 | 与 INT8 共用音色编号 3–102 | 347.9 MiB | [kokoro-multi-lang-v1_1.tar.bz2](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) |
+| Qwen3-TTS 0.6B CustomVoice Q8 | 9 个预设音色 | 1201.4 MiB | [qwen-talker-0.6b-customvoice-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-customvoice-Q8_0.gguf?download=true) 和共享组件 |
+| Qwen3-TTS 0.6B Base Q8 | 录音克隆和个人旁白 | 1224.3 MiB | [qwen-talker-0.6b-base-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf?download=true) 和共享组件 |
 
-共享组件为 [qwen-tokenizer-12hz-Q8_0.gguf](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true)，大小约 277.7 MiB。两个千问同时安装时只保留一份相同版本的共享组件。手机上使用 CPU 推理，建议千问使用 6 GB 或更大内存，长文先分段试录。具体耗时取决于手机的处理器、剩余内存和温度。
+共享组件为 [qwen-tokenizer-12hz-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true)，大小约 277.7 MiB。两个千问同时安装时只保留一份相同版本的共享组件。手机上使用 CPU 推理，建议千问使用 6 GB 或更大内存，长文先分段试录。具体耗时取决于手机的处理器、剩余内存和温度。
 
 可在应用内按需下载，也可以通过上表下载所需文件，复制到手机后断网导入。不要解压模型包。系统文档选择器支持一次多选或分次选择。首次导入千问时需要一个主模型与共享组件。应用只接受目录中已有校验信息的受支持模型。导入新版前可手动检查一次更新。
 
 ### 下载、更新和移除
 
-- 启动、编辑、克隆、合成、播放和导出均不需要连接模型服务。只有用户手动检查版本或确认下载时才访问 [sherpa-onnx 语音模型发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) 和 [Serveurperso 的 Qwen3-TTS GGUF 仓库](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF)。检查更新只更新目录元数据。未安装的模型不会因检查更新而下载。
+- 点「模型管理」→「下载线路」切换，选择会在本机保存。默认「自动」依次尝试镜像 1、镜像 2、原站。也可以只用所选线路。网络中断后可换线点「继续下载」。服务器不支持续传时会重新下载该文件。
+- 镜像 1 使用 [GH-Proxy](https://gh-proxy.com/) 和 [HF-Mirror.net](https://hf-mirror.net/)。镜像 2 使用 [GHProxy.net](https://ghproxy.net/) 和 [HF-Mirror.com](https://hf-mirror.com/)。这些是第三方加速服务，可用性取决于运营商和地区。部分线路可能跳转至原站或其文件服务。上表列出镜像 1 的下载地址。
+- 「检查模型更新」只获取版本信息。新校验值来自 [sherpa-onnx 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) 和 [千问 GGUF 仓库](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF)。原站不可达时，镜像只能核对应用已知版本。需要确认后才下载或更换模型。1.1.0 的两份旧 Kokoro 压缩包仍可导入。
+- 启动、编辑、克隆、合成、播放和导出均无需联网。手动检查或下载时，仅请求公开版本信息和文件。
 - `domain/Model.kt` 记录兼容文件名、版本、字节数、SHA-256 和千问初始版本的提交号。更新仅识别相同系列和格式的新发布文件。下载时限制 HTTPS 主机并核对续传位置。途中取消或断网可保留进度，支持手动清除缓存。
 - `models/ModelLibrary.kt` 在私有目录校验、解压和加载模型。非克隆模型还要试合成。克隆模型在安装时验证引擎加载，创建音色时才处理用户授权的录音。就绪后原子切换版本指针。安装失败保留旧版本。移除模型只影响再次生成，不删除作品和个人音色。
 - 下载与安装需要足够空间容纳压缩包、展开后的新版本以及当前版本。手动导入时系统「下载」目录会另有一份文件，确认已安装后可自行清理。
@@ -93,6 +104,18 @@ pwsh -NoProfile -File .\android\sign.ps1
 adb shell am instrument -w com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+设备测试默认不联网。若要在专用测试设备上实测镜像，先安装调试包及设备测试包，再运行以下命令。它会从镜像 1 下载并安装指定模型，保留在调试应用内。完整测试需要约 2.73 GiB 流量和至少 4 GiB 可用空间。也可以只传一个模型标识，例如 `melo`。
+
+```powershell
+adb shell am instrument -w -e class com.zhibai.videovoice.MirrorTest -e mirrorModels 'kokoro-int8,melo,kokoro,qwen,clone' com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+### 1.1.1 验证记录
+
+- Debug 和 Release 各通过 23 项 JVM 测试，Lint 均无报错。更新测试覆盖桌面版过滤、预发布与草稿过滤、数字版本比较、文件大小与校验值、签名和包名校验、系统文件保存。
+- Android 15 x86_64 模拟器中，从正式签名的 1.1.0 覆盖升级到 1.1.1，保留原有草稿、作品与使用中的 Kokoro 模型。手动检查能识别新版模型。
+- 模拟器通过镜像完整下载五种模型的六个文件，校验并加载成功。Kokoro 量化版中断后在两条镜像间换线续传。千问克隆和预设共用同一份已验证的 tokenizer。镜像结果仅代表测试时的网络，未覆盖所有地区和运营商。
+
 ### 1.1.0 验证记录
 
 - Debug、Release 各通过全部 17 项 JVM 测试，两种构建的 Lint 检查通过。签名包通过 APK v2、v3 验签。两种架构共 8 个原生库的 ELF 加载段和 APK 中的存放位置通过 16 KiB 对齐检查。
@@ -103,4 +126,4 @@ adb shell am instrument -w com.zhibai.videovoice.debug.test/androidx.test.runner
 
 ## 第三方组件
 
-点主界面顶部的「离线」可查看开源许可。除上面的原生依赖，还包括 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)、[MeloTTS](https://github.com/myshell-ai/MeloTTS)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[eSpeak NG](https://github.com/espeak-ng/espeak-ng)、[Jump3r](https://repo.maven.apache.org/maven2/de/sciss/jump3r/1.0.5/)、[Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) 和 [AndroidX](https://android.googlesource.com/platform/frameworks/support/)。
+点主界面顶部的「关于」可查看开源许可。除上面的原生依赖，还包括 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)、[MeloTTS](https://github.com/myshell-ai/MeloTTS)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[eSpeak NG](https://github.com/espeak-ng/espeak-ng)、[Jump3r](https://repo.maven.apache.org/maven2/de/sciss/jump3r/1.0.5/)、[Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) 和 [AndroidX](https://android.googlesource.com/platform/frameworks/support/)。

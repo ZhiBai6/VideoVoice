@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhibai.videovoice.StudioViewModel
 import com.zhibai.videovoice.domain.*
+import com.zhibai.videovoice.network.DownloadRoute
 
 @Composable
 fun ModelControl(studio: StudioViewModel, manage: () -> Unit, voice: () -> Unit, preview: () -> Unit) {
@@ -88,15 +89,16 @@ fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Uni
                     contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Glyph(Symbol.RESET, size = 18.dp)
                     Spacer(Modifier.width(5.dp))
-                    Text("检查更新", fontSize = 15.sp)
+                    Text("检查模型更新", fontSize = 14.sp)
                 }
             }
+            RouteSelector(studio.route, studio::chooseRoute)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Option("Kokoro / Melo", !qwen, Modifier.weight(1f)) { qwen = false }
                 Option("千问 · 克隆", qwen, Modifier.weight(1f)) { qwen = true }
             }
             Text(if (qwen) "建议使用 6 GB 及以上内存。两个模型共用语音组件。本地导入请多选 tokenizer 和所需的 talker 文件。"
-                else "可导入原始 .tar.bz2 模型包。仅手动检查或下载时访问 GitHub 或 Hugging Face。",
+                else "可本地导入原始 .tar.bz2 模型包。下载中断后可以换线续传。",
                 color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             if (studio.modelStatus.isNotBlank()) {
                 Text(studio.modelStatus, Modifier.fillMaxWidth().background(Mist, Small).padding(12.dp),
@@ -174,8 +176,11 @@ fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Uni
     get?.let { release ->
         val size = state.downloadBytes(release)
         val verb = if (release.model in state.installed) "更新" else if (size == 0L) "安装" else "下载"
-        val from = if (release.model.isQwen) "Hugging Face" else "GitHub"
-        val info = if (size == 0L) "已缓存所有所需文件。" else "将从 $from 下载约 ${sizeText(size)}。"
+        val from = when (studio.route) {
+            DownloadRoute.AUTO -> "优先使用国内镜像，失败时切换备用镜像和原站。"
+            else -> "使用${studio.route.title}。"
+        }
+        val info = if (size == 0L) "已缓存所有所需文件。" else "需下载约 ${sizeText(size)}。$from"
         Confirm("$verb${release.model.title}？",
             "${info}校验与加载可能需要几分钟，请保持应用在前台。安装失败时保留原版。",
             "确认$verb", { get = null }) { get = null; studio.downloadModel(release) }
@@ -189,4 +194,45 @@ fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Uni
         Confirm("清除未完成的下载？", "将删除${model.title}的下载缓存。${shared}已安装的版本不受影响。",
             "清除", { clear = null }) { clear = null; studio.clearDownload(model) }
     }
+}
+
+@Composable
+private fun RouteSelector(route: DownloadRoute, select: (DownloadRoute) -> Unit) {
+    var show by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(Small).background(Base)
+        .clickable(role = Role.Button) { show = true }
+        .heightIn(min = 48.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("下载线路", fontSize = 15.sp, color = Ink)
+        Spacer(Modifier.weight(1f))
+        Text(if (route == DownloadRoute.AUTO) "自动 · 国内镜像优先" else route.title, color = Sea, fontSize = 14.sp)
+        Glyph(Symbol.NEXT, size = 17.dp, color = Sea)
+    }
+    if (show) AlertDialog(
+        onDismissRequest = { show = false }, containerColor = Paper,
+        title = { Heading("模型下载线路") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                DownloadRoute.entries.forEach { option ->
+                    val detail = when (option) {
+                        DownloadRoute.AUTO -> "依次尝试镜像 1、镜像 2、原站"
+                        DownloadRoute.PRIMARY -> "gh-proxy.com  /  hf-mirror.net"
+                        DownloadRoute.SECONDARY -> "ghproxy.net  /  hf-mirror.com"
+                        DownloadRoute.DIRECT -> "GitHub  /  Hugging Face"
+                    }
+                    Row(Modifier.fillMaxWidth().clip(Small).background(if (option == route) Mist else Paper)
+                        .clickable(role = Role.RadioButton) { select(option); show = false }
+                        .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(option.title, color = Ink, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                            Text(detail, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
+                        if (option == route) Glyph(Symbol.CHECK, "已选择", color = Sea, size = 18.dp)
+                    }
+                }
+                Text("仅影响模型下载。所有线路均核对文件大小和 SHA-256。", Modifier.padding(top = 10.dp),
+                    fontSize = 13.sp, lineHeight = 19.sp, color = Muted)
+            }
+        },
+        confirmButton = { TextButton({ show = false }) { Text("关闭") } }
+    )
 }

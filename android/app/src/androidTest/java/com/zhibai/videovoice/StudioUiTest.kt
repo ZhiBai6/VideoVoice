@@ -32,6 +32,28 @@ class StudioUiTest {
         ui.runOnIdle { vm.chooseModel(Model.SMALL) }
     }
 
+    @Test fun appCheckIsSeparateFromModelCheckAndChangingRoutesDoesNotDownload() {
+        val vm = studio()
+        val initial = vm.inventory
+        val route = vm.route
+        tap("关于")
+        ui.onNodeWithText("检查应用更新").assertIsDisplayed()
+        ui.onNodeWithText("检查模型更新").assertDoesNotExist()
+        ui.onNodeWithContentDescription("关闭").performClick()
+        tap(if (vm.selectedModel == null) "选择模型" else "模型管理")
+        ui.onNodeWithText("检查模型更新").assertIsDisplayed()
+        ui.onNodeWithText("检查应用更新").assertDoesNotExist()
+        tap("下载线路")
+        tap(if (route.title == "镜像 2") "镜像 1" else "镜像 2")
+        ui.runOnIdle {
+            org.junit.Assert.assertNotEquals(route, vm.route)
+            org.junit.Assert.assertEquals(initial, vm.inventory)
+            org.junit.Assert.assertNull(vm.work)
+            org.junit.Assert.assertEquals("", vm.appStatus)
+            vm.chooseRoute(route)
+        }
+    }
+
     @Test fun browsingCatalogAndDecliningDownloadDoesNotInstallAnything() {
         val vm = studio()
         val before = vm.inventory

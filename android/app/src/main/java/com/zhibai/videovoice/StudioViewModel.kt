@@ -1,6 +1,7 @@
 package com.zhibai.videovoice
 
 import android.app.Application
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -14,6 +15,9 @@ import com.zhibai.videovoice.audio.readReference
 import com.zhibai.videovoice.audio.recordReference
 import com.zhibai.videovoice.domain.*
 import com.zhibai.videovoice.models.*
+import com.zhibai.videovoice.network.DownloadRoute
+import com.zhibai.videovoice.network.Progress
+import com.zhibai.videovoice.updates.*
 import com.zhibai.videovoice.storage.Format
 import com.zhibai.videovoice.storage.Profiles
 import com.zhibai.videovoice.storage.MAX_TRANSCRIPT
@@ -34,6 +38,18 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = OfflineVoice(voices)
     private val library = ModelLibrary(File(app.noBackupFilesDir, "models"))
     private val store = StudioStore(app)
+    private val apkStore = ApkStore(app)
+    private val preferences = app.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+    var route by mutableStateOf(DownloadRoute.entries.firstOrNull {
+        it.name == preferences.getString("model-route", null)
+    } ?: DownloadRoute.AUTO)
+        private set
+    var appRelease by mutableStateOf<AndroidRelease?>(null)
+        private set
+    var appStatus by mutableStateOf("")
+        private set
+    var apkReady by mutableStateOf(false)
+        private set
     private val executor = Executors.newSingleThreadExecutor()
     private val worker = executor.asCoroutineDispatcher()
     private var task: Job? = null
@@ -48,7 +64,6 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     var modelStatus by mutableStateOf("")
         private set
     val selectedModel get() = script.settings.model?.takeIf { it in inventory.installed }
-    private var managing = false
     var profiles by mutableStateOf<List<Profile>>(emptyList())
         private set
     var reference by mutableStateOf<FloatArray?>(null)
@@ -125,7 +140,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancel() {
         if (work?.cancellable == true) {
-            work = Work(if (managing) "正在取消模型操作" else "正在取消，等待当前片段结束")
+            work = Work("正在取消，请稍候")
             task?.cancel()
             engine.cancel()
         }
@@ -188,31 +203,90 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         modelStatus = ""
     }
 
+    fun chooseRoute(value: DownloadRoute) {
+        if (work != null) return
+        route = value
+        preferences.edit().putString("model-route", value.name).apply()
+        modelStatus = ""
+    }
+
+    private suspend fun <T> withProgress(
+        cancellable: Boolean, operation: (Progress) -> T,
+    ): T = withContext(worker) {
+        val running = coroutineContext.job
+        var last = ""
+        var updated = 0L
+        operation { stage, done, total ->
+            running.ensureActive()
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (stage != last || now - updated >= 180) {
+                last = stage
+                updated = now
+                val fraction = if (total > 0) done.toFloat() / total else null
+                val message = if (fraction == null) stage else "$stage  ${(100 * fraction).toInt()}%"
+                viewModelScope.launch {
+                    if (running.isActive) work = Work(message, fraction, cancellable)
+                }
+            }
+        }
+    }
+
+    private fun appAction(
+        title: String, cancellable: Boolean = true, action: suspend () -> Unit,
+    ) = runTask(Work(title, cancellable = cancellable)) {
+        appStatus = ""
+        try {
+            action()
+        } catch (e: CancellationException) {
+            appStatus = "已取消，当前应用版本不变。"
+            throw e
+        } catch (e: Exception) {
+            appStatus = e.message?.takeIf { message -> message.any { it in '一'..'鿿' } }
+                ?: "操作失败，请检查网络和可用空间后重试。"
+        }
+    }
+
+    fun checkAppUpdates() = appAction("正在检查应用更新") {
+        appRelease = null
+        apkReady = false
+        val release = withProgress(true, ::checkAndroidRelease)
+        appStatus = when {
+            isNewerVersion(release.version, BuildConfig.VERSION_NAME) -> {
+                appRelease = release
+                "发现安卓新版 ${release.version} · ${sizeText(release.bytes)}"
+            }
+            release.version == BuildConfig.VERSION_NAME -> "已是最新安卓版本。"
+            else -> "当前版本高于公开发布的 ${release.version}，无需更新。"
+        }
+    }
+
+    fun downloadAppUpdate() {
+        val release = appRelease ?: return
+        appAction("正在准备安装包") {
+            withProgress(true) { apkStore.download(release, it) }
+            apkReady = true
+            appStatus = "${release.version} 已下载并通过签名验证。保存后请从文件管理器打开 APK。"
+        }
+    }
+
+    fun saveAppUpdate(destination: Uri) {
+        val release = appRelease ?: return
+        if (!apkReady) return
+        appAction("正在保存安装包", false) {
+            apkReady = false
+            withContext(worker) { apkStore.save(release, destination) }
+            appRelease = null
+            appStatus = "已保存 ${release.fileName}，请打开文件确认安装。"
+        }
+    }
+
     private fun manage(
         title: String, cancellable: Boolean = true, operation: (Progress) -> String,
     ) = runTask(Work(title, cancellable = cancellable)) {
-        managing = true
         modelStatus = ""
         player.pause()
         try {
-            modelStatus = withContext(worker) {
-                val running = coroutineContext.job
-                var last = ""
-                var updated = 0L
-                operation { stage, done, total ->
-                    running.ensureActive()
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (stage != last || now - updated >= 180) {
-                        last = stage
-                        updated = now
-                        val fraction = if (total > 0) done.toFloat() / total else null
-                        val message = if (fraction == null) stage else "$stage  ${(100 * fraction).toInt()}%"
-                        viewModelScope.launch {
-                            if (running.isActive) work = Work(message, fraction, cancellable)
-                        }
-                    }
-                }
-            }
+            modelStatus = withProgress(cancellable, operation)
         } catch (e: CancellationException) {
             modelStatus = "已取消。未完成的下载可继续，已安装的模型不变。"
             throw e
@@ -229,20 +303,24 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             // Returning directly from the worker into a cancelled job drops the refreshed state.
             withContext(NonCancellable) {
                 inventory = withContext(worker) { library.inventory() }
-                managing = false
             }
         }
     }
 
     fun checkUpdates() = manage("正在检查模型更新") { progress ->
-        val found = ModelSource().check(progress)
+        val (found, mirror) = ModelSource().check(progress)
         progress("正在记录版本信息", 0, 0)
         library.recordCheck(found.values)
         val state = library.inventory()
         val count = state.installed.keys.count(state::hasUpdate)
-        when {
+        val note = when {
             found.size != Model.entries.size -> "已检查 ${found.size} 个模型，其余版本信息暂时不可用。"
+            mirror -> "部分原站不可用，已按本版校验值核对镜像。"
+            else -> ""
+        }
+        note + when {
             count > 0 -> "有 $count 个模型可更新，请按需选择。"
+            note.isNotEmpty() -> "仍可使用已安装的模型或下载已知版本。"
             state.installed.isEmpty() -> "已获取最新模型列表，尚未下载模型。"
             else -> "已安装的模型均为最新版本。"
         }
@@ -250,8 +328,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun downloadModel(release: Release) {
         val update = release.model in inventory.installed
+        val source = route
         manage(if (update) "正在准备更新" else "正在准备下载") { progress ->
-            library.download(release, progress, engine::probe)
+            library.download(release, source, progress, engine::probe)
             "${release.model.title} 已${if (update) "更新" else "安装"}，可断网使用。"
         }
     }

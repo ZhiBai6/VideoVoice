@@ -1,17 +1,10 @@
 package com.zhibai.videovoice.models
 
 import com.zhibai.videovoice.domain.*
+import com.zhibai.videovoice.network.*
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.net.URL
 import java.time.Instant
 import java.util.concurrent.CancellationException
-import javax.net.ssl.HttpsURLConnection
-
-typealias Progress = (String, Long, Long) -> Unit
 
 private const val REPO = "k2-fsa/sherpa-onnx"
 private const val API = "https://api.github.com/repos/$REPO/releases/tags/tts-models"
@@ -20,71 +13,25 @@ private const val SOURCE = "https://github.com/$REPO/releases/download/tts-model
 private const val HF_REPO = "Serveurperso/Qwen3-TTS-GGUF"
 private const val HF_API = "https://huggingface.co/api/models/$HF_REPO?blobs=true"
 private const val HF_SOURCE = "https://huggingface.co/$HF_REPO/resolve/"
-private val downloadHosts = setOf("github.com", "release-assets.githubusercontent.com",
-    "github-releases.githubusercontent.com", "objects.githubusercontent.com")
 
-internal fun validDownload(url: URL, huggingFace: Boolean = false): Boolean {
-    val allowed = if (huggingFace) {
-        url.host == "huggingface.co" || url.host.endsWith(".cdn.hf.co") ||
-            url.host == "cas-bridge.xethub.hf.co" || url.host == "cdn-lfs.huggingface.co"
-    } else url.host in downloadHosts
-    return allowed && url.protocol == "https" && url.userInfo == null && url.port in setOf(-1, 443)
+internal fun modelUrl(release: Release, data: ModelFile): String {
+    require(data in release.files)
+    return if (release.model.isQwen) "$HF_SOURCE${release.revision}/${data.name}?download=true"
+    else SOURCE + data.name
 }
 
-/** No credentials, cookies, document text or device-specific identifiers are sent with model requests. */
+// A mirror can confirm a known file, but cannot introduce a new digest or change its publication date.
+internal fun pinnedMirrorRelease(release: Release): Release? = initialCatalog[release.model]?.takeIf {
+    it.files == release.files && it.revision == release.revision
+}
+
+data class ModelCheck(val found: Map<Model, Release>, val usedMirror: Boolean)
+
 class ModelSource {
-    private fun <T> request(
-        url: String, offset: Long = 0, head: Boolean = false, read: (HttpsURLConnection) -> T,
-    ): T {
-        var next = URL(url)
-        repeat(5) {
-            val hf = url.startsWith(HF_SOURCE)
-            val file = hf || url.startsWith(SOURCE)
-            require(if (file) validDownload(next, hf) else next.toString() in setOf(API, PAGE, HF_API))
-            val conn = next.openConnection() as HttpsURLConnection
-            try {
-                conn.instanceFollowRedirects = false
-                conn.connectTimeout = 12_000
-                conn.readTimeout = 18_000
-                conn.useCaches = false
-                conn.setRequestProperty("User-Agent", "VideoVoice-Android/1.1")
-                conn.setRequestProperty("Accept-Encoding", "identity")
-                if (head) conn.requestMethod = "HEAD"
-                if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
-                when (conn.responseCode) {
-                    200, 206 -> return read(conn)
-                    301, 302, 303, 307, 308 -> {
-                        require(file)
-                        next = URL(next, conn.getHeaderField("Location") ?: throw IOException())
-                    }
-                    else -> throw IOException("HTTP ${conn.responseCode}")
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }
-        throw IOException("Too many redirects")
-    }
-
-    private fun metadata(url: String, progress: Progress) = request(url) { connection ->
-        require(connection.responseCode == 200)
-        val buffer = ByteArray(32 * 1024)
-        val bytes = ByteArrayOutputStream()
-        connection.inputStream.use { stream ->
-            while (true) {
-                progress("正在检查模型更新", 0, 0)
-                val n = stream.read(buffer)
-                if (n < 0) break
-                require(bytes.size() + n <= 6 * MIB)
-                bytes.write(buffer, 0, n)
-            }
-        }
-        bytes.toString("UTF-8")
-    }
-
-    /** The release page also carries digests and timestamps when the public API is rate limited. */
-    fun check(progress: Progress): Map<Model, Release> {
+    /** Query the publisher for new digests. When unavailable, check known packages on the mirror. */
+    fun check(progress: Progress): ModelCheck {
         val known = mutableMapOf<Model, Release>()
+        var usedMirror = false
         fun attempt(read: () -> List<Release>) {
             try {
                 read().forEach { release ->
@@ -94,68 +41,29 @@ class ModelSource {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Try the other official endpoint. A partial response is reported as such.
+                // Try the remaining endpoints. A partial response is reported as such.
             }
         }
-        attempt { parseApi(metadata(API, progress)) }
-        if (known.size < Model.entries.count { !it.isQwen }) attempt {
-            parsePage(metadata(PAGE, progress)) { name ->
+        fun load(url: String) = metadata(url, "正在检查模型更新", progress)
+        fun mirror(url: String, parse: (String) -> List<Release>) = attempt {
+            val data = metadata(downloadUrls(url, DownloadRoute.PRIMARY).single(), "正在核对镜像目录", progress)
+            parse(data).mapNotNull(::pinnedMirrorRelease).filterNot { it.model in known }
+                .also { if (it.isNotEmpty()) usedMirror = true }
+        }
+        fun missing(qwen: Boolean) = Model.entries.any { it.isQwen == qwen && it !in known }
+        attempt { parseApi(load(API)) }
+        if (missing(false)) attempt {
+            parsePage(load(PAGE)) { name ->
                 progress("正在核对新版大小", 0, 0)
                 request(SOURCE + name, head = true) { it.contentLengthLong }
             }
         }
-        attempt { parseHuggingFace(metadata(HF_API, progress)) }
+        if (missing(false)) mirror(API, ::parseApi)
+        attempt { parseHuggingFace(load(HF_API)) }
+        if (missing(true)) mirror(HF_API, ::parseHuggingFace)
         check(known.isNotEmpty()) { "无法获取有效版本信息。已安装的模型可继续离线使用。" }
-        return known
+        return ModelCheck(known, usedMirror)
     }
-
-    fun download(release: Release, data: ModelFile, part: File, progress: Progress) {
-        require(data in release.files)
-        if (part.length() > data.bytes) check(part.delete())
-        val offset = part.length()
-        if (offset == data.bytes) return
-        val hf = release.model.isQwen
-        val url = if (hf) "$HF_SOURCE${release.revision}/${data.name}?download=true" else SOURCE + data.name
-        val host = if (hf) "Hugging Face" else "GitHub"
-        progress("正在连接 $host", offset, data.bytes)
-        request(url, offset) { connection ->
-            val append = validateRange(connection.responseCode, connection.getHeaderField("Content-Range"),
-                connection.contentLengthLong, offset, data.bytes)
-            connection.inputStream.use { input ->
-                val title = if (data.name == TOKENIZER) "正在下载共享组件" else "正在下载模型"
-                copyPackage(input, part, if (append) offset else 0L, data.bytes, title, progress)
-            }
-        }
-    }
-}
-
-internal fun validateRange(status: Int, range: String?, size: Long, offset: Long, total: Long): Boolean {
-    val append = status == 206
-    require((append && range == "bytes $offset-${total - 1}/$total") || (status == 200 && range == null)) {
-        "下载位置不匹配，请清除下载缓存后重试。"
-    }
-    val expected = total - if (append) offset else 0L
-    require(size == -1L || size == expected) { "下载大小不符，请先检查更新。" }
-    return append
-}
-
-internal fun copyPackage(
-    input: InputStream, dest: File, offset: Long, limit: Long, title: String, progress: Progress,
-    exact: Boolean = true,
-) {
-    val buffer = ByteArray(128 * 1024)
-    var size = offset
-    java.io.FileOutputStream(dest, offset > 0).use { output ->
-        while (true) {
-            progress(title, size, limit)
-            val n = input.read(buffer)
-            if (n < 0) break
-            size += n
-            require(size <= limit) { "文件过大，请确认所选模型包。" }
-            output.write(buffer, 0, n)
-        }
-    }
-    check(!exact || size == limit) { "模型包不完整，请重试。" }
 }
 
 internal fun parseHuggingFace(json: String): List<Release> {

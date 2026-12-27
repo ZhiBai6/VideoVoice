@@ -1,5 +1,7 @@
 package com.zhibai.videovoice.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zhibai.videovoice.BuildConfig
+import com.zhibai.videovoice.StudioViewModel
 import com.zhibai.videovoice.domain.*
 import com.zhibai.videovoice.storage.Format
 import com.zhibai.videovoice.storage.Take
@@ -232,7 +236,7 @@ fun ExportSheet(dismiss: () -> Unit, choose: (Format, Boolean) -> Unit) {
 }
 
 @Composable
-fun AboutSheet(dismiss: () -> Unit) {
+fun AboutSheet(studio: StudioViewModel, dismiss: () -> Unit) {
     var licenses by rememberSaveable { mutableStateOf(false) }
     if (licenses) {
         val assets = LocalContext.current.assets
@@ -259,14 +263,42 @@ fun AboutSheet(dismiss: () -> Unit) {
         }
         return
     }
-    Sheet("VideoVoice  ·  离线配音", dismiss) {
+    val saveApk = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")
+    ) { uri -> if (uri != null) studio.saveAppUpdate(uri) }
+    Sheet("关于 VideoVoice", dismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().background(Mist, Small).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("安卓离线版  ${BuildConfig.VERSION_NAME}", Modifier.weight(1f), color = Deep,
+                        fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    TextButton(studio::checkAppUpdates, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text("检查应用更新")
+                    }
+                }
+                if (studio.appStatus.isNotEmpty()) {
+                    Text(studio.appStatus, color = Deep, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+                studio.appRelease?.let { update ->
+                    if (studio.apkReady) {
+                        Button({
+                            runCatching { saveApk.launch(update.fileName) }
+                                .onFailure { studio.notifyUser("无法打开文件选择器。") }
+                        }, Modifier.fillMaxWidth(), shape = Small) { Text("保存安装包") }
+                    } else {
+                        Button(studio::downloadAppUpdate, Modifier.fillMaxWidth(), shape = Small) {
+                            Text("下载 ${update.version}  ·  ${sizeText(update.bytes)}")
+                        }
+                    }
+                }
+            }
             Text("首次配音请先安装并选择模型。可按需下载，或从本地导入官方 .tar.bz2 和千问 GGUF 文件。")
-            Text("仅手动检查更新或确认下载时连接 GitHub 或 Hugging Face。配音、克隆均在本机完成。开启录音时才需要麦克风权限。")
+            Text("仅手动检查更新或下载时访问 GitHub、Hugging Face 或其镜像。模型更新在「模型管理」中单独检查。配音、克隆均在本机完成。")
             Text("仅使用本人或已获授权的声音。提取的特征和填写的录音原文保存在应用私有目录，请妥善保管设备。删除个人音色不会删除已生成的作品。")
             Text("支持导入 TXT 和 SRT 文案。原字幕时间会按新配音重算。长文生成时请保持应用在前台。")
             Text("卸载应用会清除草稿和本机作品。需要保留的作品请先导出。")
-            Text("VideoVoice 1.1.0  ·  sherpa-onnx 1.13.8\nONNX Runtime  ·  eSpeak NG  ·  Jump3r",
+            Text("sherpa-onnx 1.13.8  ·  ONNX Runtime  ·  eSpeak NG  ·  Jump3r",
                 color = Muted, fontSize = 13.sp)
             Tool("查看开源许可", Symbol.FILE) { licenses = true }
         }

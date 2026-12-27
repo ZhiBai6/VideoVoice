@@ -77,7 +77,7 @@ fun Studio(studio: StudioViewModel) {
                 ) {
                     Box(Modifier.size(7.dp).background(Sea, CircleShape))
                     Spacer(Modifier.width(4.dp))
-                    Text("离线", fontSize = 13.sp)
+                    Text("关于", fontSize = 14.sp)
                 }
                 Spacer(Modifier.weight(1f))
                 Tool("作品", Symbol.HISTORY, Ink) { open(Panel.HISTORY) }
@@ -139,7 +139,7 @@ fun Studio(studio: StudioViewModel) {
             close()
             studio.prepareExport(format, share)
         }
-        Panel.ABOUT -> AboutSheet(close)
+        Panel.ABOUT -> AboutSheet(studio, close)
         null -> Unit
     }
     script.lines.getOrNull(editing)?.let { line ->

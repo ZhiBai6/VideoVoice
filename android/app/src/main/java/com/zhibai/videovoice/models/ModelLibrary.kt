@@ -1,13 +1,13 @@
 package com.zhibai.videovoice.models
 
 import com.zhibai.videovoice.domain.*
+import com.zhibai.videovoice.network.*
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 
 data class VoiceFiles(val model: File, val codec: File? = null)
 typealias Probe = (Model, VoiceFiles) -> Unit
@@ -137,23 +137,25 @@ class ModelLibrary(private val root: File) {
         check(root.usableSpace >= bytes + 32 * MIB) { "空间不足，至少需要 ${sizeText(bytes + 32 * MIB)} 可用空间。" }
     }
 
-    fun download(release: Release, progress: Progress, probe: Probe) {
+    fun download(release: Release, route: DownloadRoute, progress: Progress, probe: Probe) {
         val state = inventory()
         space(state.downloadBytes(release) + release.model.workingSpaceMiB * MIB)
-        for (data in release.files) {
-            if (installedFile(state, data) == null) ModelSource().download(release, data, partial(data), progress)
-        }
-        finish(release, progress, probe)
+        finish(release, progress, probe, route)
     }
 
     private fun installedFile(state: Inventory, data: ModelFile) = state.installed.values.firstOrNull {
         it.model.isQwen && data in it.files
     }?.let { shared(data) }
 
-    private fun finish(release: Release, progress: Progress, probe: Probe) {
+    private fun finish(release: Release, progress: Progress, probe: Probe, route: DownloadRoute? = null) {
         val state = inventory()
         val files = release.files.associateWith { data ->
             installedFile(state, data) ?: partial(data).also { file ->
+                if (route != null) {
+                    val kind = if (data.name == TOKENIZER) "共享组件" else "模型"
+                    downloadVerified(modelUrl(release, data), route, file, data.bytes, data.digest, kind, progress)
+                    return@also
+                }
                 check(file.length() == data.bytes) { "模型文件不完整，请继续下载。" }
                 if (sha256(file, progress) != data.digest) {
                     file.delete()
@@ -168,7 +170,7 @@ class ModelLibrary(private val root: File) {
     /** Local files are matched by content, including files renamed by Android's document picker. */
     fun importPackage(input: InputStream, length: Long, progress: Progress, probe: Probe): String {
         val state = inventory()
-        val allowed = (state.available.values + initialCatalog.values + state.installed.values).distinct()
+        val allowed = (state.available.values + initialCatalog.values + previousKokoro + state.installed.values).distinct()
         val files = allowed.flatMap { it.files }
         val largest = files.maxOf { it.bytes }
         require(length <= 0 || files.any { it.bytes == length }) {
@@ -247,23 +249,6 @@ class ModelLibrary(private val root: File) {
             staging.deleteRecursively()
         }
     }
-}
-
-internal fun sha256(file: File, progress: Progress): String {
-    val hash = MessageDigest.getInstance("SHA-256")
-    val bytes = ByteArray(128 * 1024)
-    val length = file.length()
-    var total = 0L
-    file.inputStream().use { stream ->
-        while (true) {
-            progress("正在校验模型", total, length)
-            val n = stream.read(bytes)
-            if (n < 0) break
-            hash.update(bytes, 0, n)
-            total += n
-        }
-    }
-    return hash.digest().joinToString("") { "%02x".format(it) }
 }
 
 internal fun unpack(archive: File, dir: File, release: Release, progress: Progress) {

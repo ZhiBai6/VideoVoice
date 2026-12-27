@@ -105,13 +105,21 @@ data class Release(
 // Offline catalog entries contain metadata only. No model data is included in the APK.
 private const val QWEN_REV = "b7ee2e8c7459c3bea99da23e3d178125a7d1713c"
 private val codec = ModelFile(TOKENIZER, 291150624, "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94")
-val initialCatalog = listOf(
+// The archive names stayed the same when upstream repacked both Kokoro variants.
+// Still recognize the files distributed for 1.1.0 during offline import.
+internal val previousKokoro = listOf(
     Release("kokoro-int8-multi-lang-v1_1.tar.bz2", 147052523,
         "259c9c8bc906d6078e4e0570421885dabb68b539c2f970fcbb890a58eeaf3e9c", Instant.parse("2026-10-26T09:09:58Z")),
-    Release("vits-melo-tts-zh_en.tar.bz2", 167218472,
-        "826530766943389dad1512371db97997f51676922039268178105d79b5db8217", Instant.parse("2026-12-22T08:34:42Z")),
     Release("kokoro-multi-lang-v1_1.tar.bz2", 364855331,
         "b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed", Instant.parse("2026-10-26T09:09:44Z")),
+)
+val initialCatalog = listOf(
+    Release("kokoro-int8-multi-lang-v1_1.tar.bz2", 147082503,
+        "6ea79a9e7384721688b715d0fd4075a057559ca98e82b17760ead993918c777c", Instant.parse("2026-12-26T14:31:28Z")),
+    Release("vits-melo-tts-zh_en.tar.bz2", 167218472,
+        "826530766943389dad1512371db97997f51676922039268178105d79b5db8217", Instant.parse("2026-12-22T08:34:42Z")),
+    Release("kokoro-multi-lang-v1_1.tar.bz2", 364828737,
+        "6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62", Instant.parse("2026-12-26T14:30:59Z")),
     Release(Model.QWEN.filename, 968588544, "4eb38675c736ed6ac72012846ac8d6ef80e5af8bc05726870f0b3a6569588519",
         Instant.parse("2026-09-09T15:05:30Z"), QWEN_REV, codec),
     Release(Model.CLONE.filename, 992615488, "d54dbaf10591421fa764ed630d764efa717ae40cd959bd48c66d4eb1af226426",
