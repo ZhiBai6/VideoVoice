@@ -6,7 +6,7 @@ internal object QwenNative {
     external fun open(model: ByteArray, codec: ByteArray): Long
     external fun release(handle: Long)
     external fun cancel()
-    external fun extract(handle: Long, samples: FloatArray, transcribed: Boolean): ByteArray?
+    external fun extract(handle: Long, samples: FloatArray, transcribed: Boolean, dimension: Int): ByteArray?
     external fun speak(handle: Long, prompt: ByteArray, speaker: Int, limit: Int,
-                       features: ByteArray?, transcript: ByteArray?): FloatArray?
+                       features: ByteArray?, transcript: ByteArray?, dimension: Int): FloatArray?
 }

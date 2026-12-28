@@ -28,6 +28,7 @@ private enum class Panel { VOICE, MODELS, PROFILES, CREATE, CLEAR, HISTORY, EXPO
 @Composable
 fun Studio(studio: StudioViewModel) {
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    var profileModel by rememberSaveable { mutableStateOf(Model.CLONE) }
     var editing by rememberSaveable { mutableIntStateOf(-1) }
     var byLine by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -43,15 +44,20 @@ fun Studio(studio: StudioViewModel) {
         focus.clearFocus()
         panel = value
     }
+    fun manageProfiles(model: Model) {
+        profileModel = model
+        open(Panel.PROFILES)
+    }
     fun start(sample: Line? = null) {
         focus.clearFocus()
-        if (studio.selectedModel == null) {
+        val model = studio.selectedModel
+        if (model == null) {
             open(Panel.MODELS)
             return
         }
-        if (studio.selectedModel == Model.CLONE && sample?.personal == null &&
-            studio.profiles.none { it.id == script.settings.personal }) {
-            open(Panel.PROFILES)
+        if (model.isClone && sample?.assigned(model) == null &&
+            studio.profilesFor(model).none { it.id == script.settings.selected }) {
+            manageProfiles(model)
             return
         }
         studio.generate(sample)
@@ -105,7 +111,8 @@ fun Studio(studio: StudioViewModel) {
                 playLine = { start(it) }
             )
             ModelControl(studio, { open(Panel.MODELS) }, {
-                open(if (studio.selectedModel == Model.CLONE) Panel.PROFILES else Panel.VOICE)
+                val model = studio.selectedModel
+                if (model?.isClone == true) manageProfiles(model) else open(Panel.VOICE)
             }, { start(Line(AUDITION)) })
             Controls(script.settings, studio::changeSettings)
         }
@@ -113,14 +120,14 @@ fun Studio(studio: StudioViewModel) {
 
     val close = { panel = null }
     when (panel) {
-        Panel.MODELS -> ModelSheet(studio, close, { open(Panel.PROFILES) }) {
+        Panel.MODELS -> ModelSheet(studio, close, ::manageProfiles) {
             runCatching { importModel.launch(arrayOf("*/*")) }.onFailure {
                 close()
                 studio.notifyUser("无法打开文件选择器。")
             }
         }
-        Panel.PROFILES -> ProfileSheet(studio, close, { open(Panel.MODELS) }) { open(Panel.CREATE) }
-        Panel.CREATE -> CreateSheet(studio, { studio.discardReference(); open(Panel.PROFILES) }, close)
+        Panel.PROFILES -> ProfileSheet(studio, profileModel, close, { open(Panel.MODELS) }) { open(Panel.CREATE) }
+        Panel.CREATE -> CreateSheet(studio, profileModel, { studio.discardReference(); open(Panel.PROFILES) }, close)
         Panel.VOICE -> VoiceSheet(script.settings.model, script.settings.selected, studio.profiles, close) {
             studio.changeSettings(script.settings.choose(it))
             close()

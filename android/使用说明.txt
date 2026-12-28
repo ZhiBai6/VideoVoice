@@ -1,10 +1,10 @@
-VideoVoice 安卓离线配音 1.1.1
+VideoVoice 安卓离线配音 1.1.2
 
 第一次使用
 
-1. 在 Android 8.0 及以上的 64 位系统（ARM64 或 x86_64）上打开 VideoVoice-1.1.1-android.apk，按系统提示安装。可直接覆盖同签名的 1.0.0 或 1.1.0，保留草稿和作品。
+1. 在 Android 8.0 及以上的 64 位系统（ARM64 或 x86_64）上打开 VideoVoice-1.1.2-android.apk，按系统提示安装。可直接覆盖同签名的 1.0.0、1.1.0 或 1.1.1，保留草稿、作品、已安装的模型和个人音色。
 2. APK 不含语音模型。点「选择模型」或「模型管理」，按需下载一个模型，或从手机本地导入。安装完成后点「选用」。从 1.0.0 升级时，如需沿用之前的音色，请安装 Kokoro 量化版。
-3. 想快速试用可先选 Kokoro 量化版。要克隆声音，请切到「千问 · 克隆」，选择「千问 · 音色克隆」。两个千问模型可以各自使用。
+3. 想快速试用可先选 Kokoro 量化版。要用千问，点「千问 0.6B」或「千问 1.7B」。直接用现成的声音就选「预设音色」，想用自己的录音就选「音色克隆」。两者可单独下载。
 4. 选好模型和音色后就能断网工作，不需要登录、连接电脑或使用 API 密钥。
 
 应用更新
@@ -18,10 +18,14 @@ VideoVoice 安卓离线配音 1.1.1
 Kokoro 量化版    约 140 MiB，55 种女声、45 种男声，较省内存
 MeloTTS          约 159 MiB，单一女声，支持中英混读
 Kokoro 全精度版  约 348 MiB，音色编号与量化版通用
-千问 · 预设音色  约 1201 MiB，Qwen3-TTS 0.6B CustomVoice，9 种预设
-千问 · 音色克隆  约 1224 MiB，Qwen3-TTS 0.6B Base，使用自己的录音
+千问 0.6B · 预设音色  约 1201 MiB，CustomVoice，9 种预设
+千问 0.6B · 音色克隆  约 1224 MiB，Base，使用自己的录音
+千问 1.7B · 预设音色  约 2226 MiB，CustomVoice，9 种预设
+千问 1.7B · 音色克隆  约 2261 MiB，Base，使用自己的录音
 
-两个千问模型共享约 278 MiB 的语音组件。两者都安装约占 2.10 GiB。千问在手机 CPU 上合成较慢，建议使用内存 6 GB 或更大的设备，先试一两句。安装或更新时需留出额外空间用于校验和解压。
+以上为首次下载量。四款千问模型共用约 278 MiB 的语音组件，安装相同版本时会自动复用。两款 1.7B 同时安装约占 4.11 GiB。安装或更新时需留出额外空间。
+
+千问使用手机 CPU 合成，建议 0.6B 使用 6 GB 或更大内存，1.7B 使用 8 GB 或更大内存。1.7B 合成较慢，可先试听一两句。
 
 点「模型管理」→「下载线路」。默认「自动」优先使用镜像 1，失败时依次尝试镜像 2 和原站。也可以选择固定线路，应用会记住选择。下载慢时可先取消，换线后点「继续下载」。服务器不支持续传时会重新下载该文件。
 
@@ -42,21 +46,27 @@ Kokoro 全精度版
 https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2
 千问共享组件
 https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true
-千问预设音色
+千问 0.6B 预设音色
 https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-customvoice-Q8_0.gguf?download=true
-千问音色克隆
+千问 0.6B 音色克隆
 https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf?download=true
+千问 1.7B 预设音色
+https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-customvoice-Q8_0.gguf?download=true
+千问 1.7B 音色克隆
+https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-base-Q8_0.gguf?download=true
 
 • Kokoro 或 MeloTTS 选对应的一个 .tar.bz2 文件。
-• 千问音色克隆选 qwen-tokenizer-12hz-Q8_0.gguf 和 qwen-talker-0.6b-base-Q8_0.gguf。
-• 千问预设音色选同一个 tokenizer 和 qwen-talker-0.6b-customvoice-Q8_0.gguf。
+• 千问音色克隆选共享组件和对应大小的 base 文件，例如 qwen-talker-1.7b-base-Q8_0.gguf。
+• 千问预设音色选共享组件和对应大小的 customvoice 文件，例如 qwen-talker-1.7b-customvoice-Q8_0.gguf。
 • 可长按多选，也可分次导入。已安装另一款千问模型并使用相同组件时，只需导入缺少的 talker 文件。
 • 应用按文件内容校验，通用 GGUF、其他量化版本及电脑生成的音色存档无法直接导入。新发布的兼容版本请先联网检查更新。
 • 成功安装后，应用私有目录已有独立副本，可自行清理手机「下载」目录中多余的原文件。
 
 创建个人音色
 
-1. 在「千问 · 克隆」中选用「千问 · 音色克隆」，点「创建个人音色」。已有音色时，点主界面的音色名称可管理或新增。
+0.6B 和 1.7B 的个人音色分别管理。旧音色仍可在 0.6B 中使用。若要用 1.7B 合成相同的声音，请重新导入原录音创建音色。两种模型可使用相同的音色名称，切换模型后会分别记住全局和逐句的个人音色。
+
+1. 在「千问 0.6B」或「千问 1.7B」中选用对应的「音色克隆」，点「创建个人音色」。已有音色时，点主界面的音色名称可管理或新增。
 2. 点「导入音频」或「开始录音」。使用本人或已获授权的单人录音，时长 3–30 秒。安静、无音乐、音量稳定的片段效果更好。可先「回听」。导入文件不超过 40 MiB，推荐 16 位 PCM WAV。其他格式取决于手机解码能力。只在点录音时才需要麦克风权限。
 3. 为音色起名。录音原文可以留空，只提取音色特征。如填写，请准确抄录整段讲话内容，最多 240 个字符。确认已获授权，点「创建并选用」。
 4. 点音色右侧的播放键试听。可反复使用已保存的个人音色，也能在「逐句调整」中给不同句子选择不同的个人音色。

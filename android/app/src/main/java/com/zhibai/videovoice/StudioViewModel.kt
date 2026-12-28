@@ -66,6 +66,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     val selectedModel get() = script.settings.model?.takeIf { it in inventory.installed }
     var profiles by mutableStateOf<List<Profile>>(emptyList())
         private set
+    fun profilesFor(model: Model) = profiles.filter { it.model == model }
     var reference by mutableStateOf<FloatArray?>(null)
         private set
     var voiceStatus by mutableStateOf("")
@@ -336,7 +337,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importModels(uris: List<Uri>) = manage("正在读取模型包") { progress ->
-        require(uris.size in 1..6) { "一次最多选择 6 个模型文件。" }
+        require(uris.size in 1..8) { "一次最多选择 8 个模型文件。" }
         val resolver = getApplication<Application>().contentResolver
         val results = uris.distinct().map { uri ->
             require(uri.scheme == "content") { "请通过系统文件选择器打开模型包。" }
@@ -455,23 +456,24 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         reference = withContext(Dispatchers.IO) { readReference(getApplication(), uri) { ensureActive() } }
     }
 
-    fun createVoice(name: String, transcript: String, authorized: Boolean) =
+    fun createVoice(model: Model, name: String, transcript: String, authorized: Boolean) =
         voiceWork("正在提取个人音色") {
             require(authorized) { "请确认已获得录音使用授权。" }
             val pcm = checkNotNull(reference) { "请先录音或导入录音。" }
-            val release = checkNotNull(inventory.installed[Model.CLONE]) { "请先安装千问音色克隆模型。" }
+            require(model.isClone)
+            val release = checkNotNull(inventory.installed[model]) { "请先安装${model.title}模型。" }
             val words = transcript.trim()
             require(words.isBlank() || (words.length <= MAX_TRANSCRIPT && canSpeak(words))) { "请检查录音原文。" }
-            require(profiles.none { it.name == name.trim() }) { "已有同名音色，请换一个名字。" }
+            require(profilesFor(model).none { it.name == name.trim() }) { "已有同名音色，请换一个名字。" }
             val features = withContext(worker) {
-                engine.prepare(Model.CLONE, library.filesFor(release))
+                engine.prepare(model, library.filesFor(release))
                 ensureActive()
                 engine.extract(pcm, words.isNotEmpty())
             }
             work = Work("正在保存个人音色")
-            val profile = withContext(worker) { voices.save(name, words, features) }
+            val profile = withContext(worker) { voices.save(name, words, features, model) }
             profiles = listOf(profile) + profiles
-            script = script.copy(settings = script.settings.copy(model = Model.CLONE, personal = profile.id))
+            script = script.copy(settings = script.settings.copy(model = model).choose(profile.id))
             select(null)
             scheduleSave(0)
             discardReference()
@@ -512,9 +514,10 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             notifyUser("请先安装并选择模型。")
             return
         }
-        if (release.model == Model.CLONE) {
+        if (release.model.isClone) {
+            val available = profilesFor(release.model).map { it.id }.toSet()
             val missing = project.lines.indexOfFirst { line ->
-                profiles.none { it.id == (line.personal ?: project.settings.personal) }
+                (line.assigned(release.model) ?: project.settings.selected) !in available
             }
             if (missing >= 0) {
                 notifyUser("请为第 ${missing + 1} 句重新选择个人音色。")

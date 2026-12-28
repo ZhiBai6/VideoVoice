@@ -80,14 +80,15 @@ internal fun Option(name: String, chosen: Boolean, modifier: Modifier = Modifier
 
 @Composable
 fun VoiceSheet(model: Model?, speaker: Int?, profiles: List<Profile>, dismiss: () -> Unit, choose: (Int) -> Unit) {
-    val qwen = model == Model.QWEN
+    val qwen = model?.isQwen == true
     var male by rememberSaveable { mutableStateOf((speaker ?: 0) >= if (qwen) 114 else 58) }
     val group = if (qwen) { if (male) 114..118 else 110..113 } else if (male) 58..102 else 3..57
     Sheet("选择音色", dismiss) {
-        if (model == Model.CLONE) {
-            if (profiles.isEmpty()) Text("请先在个人音色中创建音色。")
+        if (model?.isClone == true) {
+            val compatible = profiles.filter { it.model == model }
+            if (compatible.isEmpty()) Text("请先为${model.group.title}创建个人音色。")
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(profiles) { item ->
+                items(compatible) { item ->
                     Option(item.name, speaker == item.id, Modifier.fillMaxWidth()) { choose(item.id) }
                 }
             }

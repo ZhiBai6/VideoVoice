@@ -87,10 +87,10 @@ class ModelLibrary(private val root: File) {
         return state
     }
 
-    // Reference membership follows both committed model manifests. No hard links are required.
+    // Keep each tokenizer as long as any installed talker still references it.
     private fun pruneShared() {
         val keep = mutableSetOf<File>()
-        for (model in listOf(Model.QWEN, Model.CLONE)) {
+        for (model in Model.qwenModels) {
             if (!pointer(model).isFile) continue
             val release = runCatching { Release.decode(pointer(model).readText()) }.getOrNull() ?: return
             keep.addAll(release.files.map(::shared))
@@ -221,7 +221,7 @@ class ModelLibrary(private val root: File) {
         }
         space(model.workingSpaceMiB * MIB)
         if (model.isQwen) {
-            progress(if (model == Model.CLONE) "正在验证克隆引擎" else "正在测试千问配音", 0, 0)
+            progress(if (model.isClone) "正在验证克隆引擎" else "正在测试千问配音", 0, 0)
             probe(model, VoiceFiles(files.getValue(release.files.last()), files.getValue(checkNotNull(release.codec))))
             progress("正在保存模型", 0, 0)
             slot(model).mkdirs()

@@ -140,8 +140,8 @@ fun VoiceCard(id: Int, model: Model, title: String, open: () -> Unit, preview: (
             Column(Modifier.padding(horizontal = 19.dp, vertical = if (LocalCompact.current) 12.dp else 20.dp)) {
                 val caption = when (model) {
                     Model.MELO -> "全局音色  ·  单音色"
-                    Model.CLONE -> "个人音色  ·  本机保存"
-                    Model.QWEN -> "全局音色  ·  9 种可选"
+                    Model.CLONE, Model.CLONE17 -> "个人音色  ·  本机保存"
+                    Model.QWEN, Model.QWEN17 -> "全局音色  ·  9 种可选"
                     else -> "全局音色  ·  100 种可选"
                 }
                 Text(caption, color = Color(0xffB1E5D7), fontSize = 13.sp)

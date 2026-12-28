@@ -37,15 +37,16 @@ private fun Script.toJson() = JSONObject().apply {
     put("model", settings.model?.key.orEmpty())
     put("qwen", settings.qwen)
     put("personal", settings.personal)
+    put("personal17", settings.personal17)
     put("speaker", settings.speaker)
     put("speed", settings.speed)
     put("volume", settings.volume)
     put("gap", settings.gap)
     val edits = JSONArray()
     lines.forEachIndexed { i, line ->
-        if (line.speaker != null || line.qwen != null || line.personal != null || line.reading.isNotEmpty()) {
+        if (line.hasEdits) {
             edits.put(JSONObject().put("i", i).put("text", line.text)
-                .put("qwen", line.qwen).put("personal", line.personal)
+                .put("qwen", line.qwen).put("personal", line.personal).put("personal17", line.personal17)
                 .put("speaker", line.speaker).put("reading", line.reading))
         }
     }
@@ -63,13 +64,14 @@ private fun JSONObject.toScript(): Script {
             lines[i] = lines[i].copy(speaker = edit.optInt("speaker").takeIf { it in SPEAKERS },
                 qwen = edit.optInt("qwen").takeIf { it in QWEN_SPEAKERS },
                 personal = edit.optInt("personal").takeIf { it >= 1000 },
+                personal17 = edit.optInt("personal17").takeIf { it >= 1000 },
                 reading = edit.getString("reading"))
         }
     }
     // 1.0 drafts and takes used the quantized Kokoro engine exclusively.
     val model = if (has("model")) Model.byKey(getString("model")) else Model.SMALL
     return Script(text, lines, Settings(getInt("speaker"), getInt("speed"), getInt("volume"), getInt("gap"), model,
-        optInt("qwen", 110), optInt("personal").takeIf { it >= 1000 }))
+        optInt("qwen", 110), optInt("personal").takeIf { it >= 1000 }, optInt("personal17").takeIf { it >= 1000 }))
 }
 
 class StudioStore(private val context: Context) {

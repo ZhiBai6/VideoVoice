@@ -31,7 +31,7 @@ class DownloadTest {
 
     @Test fun everyModelAndSharedComponentHasMirrorAndOriginalRoutes() {
         val all = initialCatalog.values.flatMap { r -> r.files.map { r to it } }
-        assertEquals(6, all.map { it.second }.distinct().size)
+        assertEquals(8, all.map { it.second }.distinct().size)
         for ((r, file) in all) {
             val original = com.zhibai.videovoice.models.modelUrl(r, file)
             val routes = downloadUrls(original, DownloadRoute.AUTO)

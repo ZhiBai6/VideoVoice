@@ -70,7 +70,7 @@ class OfflineVoice(private val profiles: Profiles? = null) : Speech, Closeable {
         try {
             prepare(model, files)
             // Base needs a user-authorized reference. Loading validates its native runtime and files.
-            if (model == Model.CLONE) return
+            if (model.isClone) return
             val samples = if (model.isQwen) synthesize("你好。", 110, 1f)
                 else synthesize("你好，欢迎使用离线配音。", SPEAKERS.first, 1f)
             check(samples.size in RATE / 4..RATE * 30 && samples.all { it.isFinite() } &&
@@ -83,10 +83,12 @@ class OfflineVoice(private val profiles: Profiles? = null) : Speech, Closeable {
     @Synchronized
     override fun synthesize(text: String, speaker: Int, speed: Float): FloatArray {
         if (handle != 0L) {
-            val ref = if (mode == Model.CLONE) checkNotNull(profiles).load(speaker) else null
+            val model = checkNotNull(mode)
+            val ref = if (model.isClone) checkNotNull(profiles).load(speaker) else null
+            require(ref == null || ref.profile.model == model) { "请选择为${model.group.title}创建的音色。" }
             require(ref != null || speaker in QWEN_SPEAKERS)
             val samples = QwenNative.speak(handle, text.toByteArray(), speaker - 110,
-                (text.length * 9 + 50).coerceIn(110, 980), ref?.features, ref?.text?.toByteArray())
+                (text.length * 9 + 50).coerceIn(110, 980), ref?.features, ref?.text?.toByteArray(), model.voiceDim)
                 ?: error("千问未生成有效语音，请检查音色、缩短文案后重试。")
             return adjustTempo(samples, speed)
         }
@@ -98,8 +100,9 @@ class OfflineVoice(private val profiles: Profiles? = null) : Speech, Closeable {
 
     @Synchronized
     fun extract(samples: FloatArray, transcribed: Boolean): ByteArray {
-        check(mode == Model.CLONE && handle != 0L) { "请先安装千问音色克隆模型。" }
-        return QwenNative.extract(handle, samples, transcribed)
+        val model = checkNotNull(mode)
+        check(model.isClone && handle != 0L) { "请先安装千问音色克隆模型。" }
+        return QwenNative.extract(handle, samples, transcribed, model.voiceDim)
             ?: error("无法提取音色，请使用清晰、单人说话的录音。")
     }
 

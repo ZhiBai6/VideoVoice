@@ -1,18 +1,18 @@
-# VideoVoice 安卓离线版 1.1.1
+# VideoVoice 安卓离线版 1.1.2
 
 这是独立的 Android Studio 工程。安卓端使用 Kotlin、Jetpack Compose、sherpa-onnx 与 qwentts.cpp。不调用电脑版的脚本、服务或程序，单独管理签名、模型、个人音色、草稿与作品。APK 不内置模型，构建也不下载模型。
 
 ## 安装与首次配音
 
-下载 [安卓签名安装包](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.1/VideoVoice-1.1.1-android.apk)（[镜像下载](https://gh-proxy.com/https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.1/VideoVoice-1.1.1-android.apk)） 或查看 [安卓发布页和校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.1.1)。在手机上打开 APK，按系统提示安装。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。覆盖同签名的 1.0.0 后可播放和导出旧作品，如需重新生成，请另装模型。用户操作详见 [使用说明](使用说明.txt)。
+下载 [安卓签名安装包](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.2/VideoVoice-1.1.2-android.apk)（[镜像下载](https://gh-proxy.com/https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.2/VideoVoice-1.1.2-android.apk)） 或查看 [安卓发布页和校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.1.2)。在手机上打开 APK，按系统提示安装。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。可直接覆盖同签名的 1.0.0 至 1.1.1。升级会保留现有作品、草稿和个人音色。用户操作详见 [使用说明](使用说明.txt)。
 
-1. 点「选择模型」或「模型管理」。在「Kokoro / Melo」和「千问 · 克隆」间切换。
+1. 点「选择模型」或「模型管理」，切换到「Kokoro / Melo」「千问 0.6B」或「千问 1.7B」。
 2. 在需要的模型上点「下载」并确认，或点「本地导入」。新装模型需点「选用」。同机已有的旧版草稿可恢复之前选用的模型与逐句设置。
 3. 使用千问 Base 时先创建个人音色。输入文案或点「填入示例」，点「试听首句」后生成配音。右上角「作品」可找回已完成的音频与文案。
 
 ## 应用更新
 
-1. **1.1.0 或更早版本**需先手动下载并覆盖安装一次 1.1.1。保留原应用即可保留草稿、作品、已安装的 1.1.0 模型和个人音色。
+1. **1.1.0 或更早版本**需先手动下载并覆盖安装一次 1.1.2。请勿卸载旧版。
 2. 从 1.1.1 开始，点首页顶部「关于」→「检查应用更新」。仅在点击后联网，检查不会自动下载安装包。
 3. 如有新版，点下载按钮。通过 SHA-256、应用包名、版本号和签名检查后，点「保存安装包」。从系统文件管理器打开保存的 APK，按系统提示确认安装。无需卸载原版。
 
@@ -27,8 +27,10 @@
 | Kokoro 1.1 全精度 | 与 INT8 共用音色编号 3–102 | 347.9 MiB | [kokoro-multi-lang-v1_1.tar.bz2](https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) |
 | Qwen3-TTS 0.6B CustomVoice Q8 | 9 个预设音色 | 1201.4 MiB | [qwen-talker-0.6b-customvoice-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-customvoice-Q8_0.gguf?download=true) 和共享组件 |
 | Qwen3-TTS 0.6B Base Q8 | 录音克隆和个人旁白 | 1224.3 MiB | [qwen-talker-0.6b-base-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-0.6b-base-Q8_0.gguf?download=true) 和共享组件 |
+| Qwen3-TTS 1.7B CustomVoice Q8 | 9 个预设音色 | 2225.9 MiB | [qwen-talker-1.7b-customvoice-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-customvoice-Q8_0.gguf?download=true) 和共享组件 |
+| Qwen3-TTS 1.7B Base Q8 | 录音克隆和个人旁白 | 2260.8 MiB | [qwen-talker-1.7b-base-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-talker-1.7b-base-Q8_0.gguf?download=true) 和共享组件 |
 
-共享组件为 [qwen-tokenizer-12hz-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true)，大小约 277.7 MiB。两个千问同时安装时只保留一份相同版本的共享组件。手机上使用 CPU 推理，建议千问使用 6 GB 或更大内存，长文先分段试录。具体耗时取决于手机的处理器、剩余内存和温度。
+共享组件为 [qwen-tokenizer-12hz-Q8_0.gguf](https://hf-mirror.net/Serveurperso/Qwen3-TTS-GGUF/resolve/b7ee2e8c7459c3bea99da23e3d178125a7d1713c/qwen-tokenizer-12hz-Q8_0.gguf?download=true)，大小约 277.7 MiB。四款千问模型共用同一版本的组件，已安装时无需重复下载。两款 1.7B 一起安装约需 4.11 GiB。手机上使用 CPU 推理，建议 0.6B 使用 6 GB 及以上内存，1.7B 使用 8 GB 及以上内存。长文先分段试录，具体耗时取决于处理器、剩余内存和温度。
 
 可在应用内按需下载，也可以通过上表下载所需文件，复制到手机后断网导入。不要解压模型包。系统文档选择器支持一次多选或分次选择。首次导入千问时需要一个主模型与共享组件。应用只接受目录中已有校验信息的受支持模型。导入新版前可手动检查一次更新。
 
@@ -44,7 +46,9 @@
 
 ### 个人音色与隐私
 
-「千问 · 音色克隆」支持录制或导入 3–30 秒的单人语音。只使用本人或有授权的声音。点击「开始录音」才会请求麦克风权限，进入后台停止录音。导入上限 40 MiB，推荐 16 位 PCM WAV。其他压缩音频由系统解码器处理。可回听和移除参考音频。请为每段参考音确认授权。
+千问 0.6B 和 1.7B 的「音色克隆」均支持录制或导入 3–30 秒的单人语音。只使用本人或有授权的声音。点击「开始录音」才会请求麦克风权限，进入后台停止录音。导入上限 40 MiB，推荐 16 位 PCM WAV。其他压缩音频由系统解码器处理。可回听和移除参考音频。请为每段参考音确认授权。
+
+0.6B 和 1.7B 的说话人特征分别为 1024 和 2048 维。旧版个人音色仍归 0.6B。若要在 1.7B 使用同一个声音，请用同一段授权录音重新创建。两个版本可使用相同的音色名称，草稿也会分别保留全局与逐句的个人音色选择。两款预设模型可共用音色编号。
 
 - 不填原文时保存说话人特征。准确填写原文时，另存原文和参考语音编码供推理使用。二者都属于敏感的个人数据。原始录音在内存中处理，不保存录音副本，不向模型服务发送录音、文案或音色。
 - 音色保存在应用私有的 `noBackupFilesDir/profiles`。删除个人音色会移除对应特征和原文，已有的配音成品仍可播放。外部源文件和已分享的副本需在原位置单独管理。电脑版个人音色存档不能直接导入。
@@ -98,17 +102,24 @@ pwsh -NoProfile -File .\android\sign.ps1
 
 - `test` 覆盖文案、逐句切换、时间轴、重采样、变速、音色存储、MP3、模型安装和更新、断点续传校验、取消、损坏文件和共享组件清理。使用小型本地测试包验证更新成功和回滚，无需发布远程测试版本。
 - `verifyReleaseApk` 检查两种架构的引擎，阻止模型或私有数据误入发行包。可用 Build Tools 的 `apksigner verify --verbose --print-certs` 和 `zipalign -c -P 16 4` 复核签名与对齐。
-- 在专用测试设备上执行 `.\gradlew.bat connectedDebugAndroidTest`。设备测试会写入调试应用的草稿与作品。模型测试按已安装的文件启用。要运行完整测试，先安装调试包并导入 Kokoro 量化版及两款千问，再断网执行。也可安装 `assembleDebugAndroidTest` 生成的测试 APK 后使用以下命令。克隆测试的参考音来自千问预设合成，不读取个人录音。
+- 在专用测试设备上执行 `.\gradlew.bat connectedDebugAndroidTest`。设备测试会写入调试应用的草稿与作品。模型测试按已安装的文件启用。要运行完整测试，先安装调试包并导入 Kokoro 量化版及四款千问，再断网执行。也可安装 `assembleDebugAndroidTest` 生成的测试 APK 后使用以下命令。克隆测试的参考音来自千问预设合成，不读取个人录音。
 
 ```powershell
 adb shell am instrument -w com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-设备测试默认不联网。若要在专用测试设备上实测镜像，先安装调试包及设备测试包，再运行以下命令。它会从镜像 1 下载并安装指定模型，保留在调试应用内。完整测试需要约 2.73 GiB 流量和至少 4 GiB 可用空间。也可以只传一个模型标识，例如 `melo`。
+设备测试默认不联网。若要在专用测试设备上实测镜像，先安装调试包及设备测试包，再运行以下命令。它会从镜像 1 下载并安装指定模型，保留在调试应用内。完整测试需要约 6.57 GiB 流量和至少 8 GiB 可用空间。也可以只传一个模型标识，例如 `melo`，或只传 `qwen-1.7b,clone-1.7b` 测试两款新模型。
 
 ```powershell
-adb shell am instrument -w -e class com.zhibai.videovoice.MirrorTest -e mirrorModels 'kokoro-int8,melo,kokoro,qwen,clone' com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.zhibai.videovoice.MirrorTest -e mirrorModels 'kokoro-int8,melo,kokoro,qwen,clone,qwen-1.7b,clone-1.7b' com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
+
+### 1.1.2 验证记录
+
+- 调试版和发行版各通过 25 项 JVM 测试，两个构建的 Lint 均无问题。发行包通过双架构引擎、无模型、签名和 16 KiB 对齐检查。
+- Android 15 x86_64 模拟器上，在 1.1.1 中用合成参考音创建 0.6B 个人音色。覆盖安装签名版 1.1.2 后，原草稿、模型和音色仍然可用，成功生成试听。
+- 1.7B 预设模型和共享组件在模拟器中通过镜像 1 下载。Base 使用同一镜像分段下载并放入测试缓存，应用核对完整哈希后加载。两款模型同时安装时只保留一份共享组件。
+- 断网实测 1.7B 预设合成、特征提取及有原文和无原文两种克隆，均通过音频长度、有限值和非静音检查。另通过 10 项设备测试，覆盖模型目录、草稿保存、应用更新、音频解码和界面操作。模拟器仅分配 2.5 GB 内存，整组 1.7B 合成用时约 15 分钟，未在 ARM64 真机测量速度。
 
 ### 1.1.1 验证记录
 

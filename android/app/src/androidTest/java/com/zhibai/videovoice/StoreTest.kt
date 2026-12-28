@@ -44,6 +44,12 @@ class StoreTest {
             assertFalse(mp3.exists())
             assertEquals(script, store.load().first)
             assertTrue(store.load().second.isEmpty())
+            val clone = script.copy(
+                settings = script.settings.copy(model = Model.CLONE17, personal = 1111, personal17 = 2222),
+                lines = listOf(Line("你好。", personal17 = 3333), Line("银行。", personal = 4444, personal17 = 5555))
+            )
+            store.save(clone)
+            assertEquals(clone, StudioStore(isolated).load().first)
         } finally {
             temp.deleteRecursively()
         }

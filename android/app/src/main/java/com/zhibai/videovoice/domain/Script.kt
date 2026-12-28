@@ -10,7 +10,7 @@ val SPEAKERS = 3..102
 val QWEN_SPEAKERS = 110..118
 private val presets = listOf("Vivian", "Serena", "安奈", "素熙", "傅叔", "京腔", "川话", "Ryan", "Aiden")
 
-data class Profile(val id: Int, val name: String, val transcribed: Boolean)
+data class Profile(val id: Int, val name: String, val transcribed: Boolean, val model: Model = Model.CLONE)
 
 fun label(id: Int, profiles: List<Profile>) = if (id >= 1000)
     profiles.firstOrNull { it.id == id }?.name ?: "音色已移除" else speakerName(id)
@@ -25,41 +25,47 @@ fun speakerName(id: Int): String {
 
 data class Line(
     val text: String, val speaker: Int? = null, val reading: String = "",
-    val qwen: Int? = null, val personal: Int? = null,
+    val qwen: Int? = null, val personal: Int? = null, val personal17: Int? = null,
 ) {
     val speech get() = reading.ifBlank { text }
+    val hasEdits get() = speaker != null || qwen != null || personal != null || personal17 != null || reading.isNotEmpty()
     fun assigned(model: Model?) = when (model) {
         Model.MELO -> null
-        Model.QWEN -> qwen
+        Model.QWEN, Model.QWEN17 -> qwen
         Model.CLONE -> personal
+        Model.CLONE17 -> personal17
         else -> speaker
     }
     fun withVoice(model: Model?, id: Int?) = when (model) {
         Model.MELO -> this
-        Model.QWEN -> copy(qwen = id)
+        Model.QWEN, Model.QWEN17 -> copy(qwen = id)
         Model.CLONE -> copy(personal = id)
+        Model.CLONE17 -> copy(personal17 = id)
         else -> copy(speaker = id)
     }
 }
 
 data class Settings(
     val speaker: Int = 3, val speed: Int = 100, val volume: Int = 100, val gap: Int = 250,
-    val model: Model? = null, val qwen: Int = 110, val personal: Int? = null,
+    val model: Model? = null, val qwen: Int = 110, val personal: Int? = null, val personal17: Int? = null,
 ) {
     init {
         require(speaker in SPEAKERS && speed in 65..155 && volume in 10..160 && gap in 0..2000)
         require(qwen in QWEN_SPEAKERS && (personal == null || personal >= 1000))
+        require(personal17 == null || personal17 >= 1000)
     }
     val selected: Int? get() = when (model) {
         Model.MELO -> 103
-        Model.QWEN -> qwen
+        Model.QWEN, Model.QWEN17 -> qwen
         Model.CLONE -> personal
+        Model.CLONE17 -> personal17
         else -> speaker
     }
     fun choose(id: Int): Settings = when (model) {
         Model.MELO -> this
-        Model.QWEN -> copy(qwen = id)
+        Model.QWEN, Model.QWEN17 -> copy(qwen = id)
         Model.CLONE -> copy(personal = id)
+        Model.CLONE17 -> copy(personal17 = id)
         else -> copy(speaker = id)
     }
 }
@@ -103,7 +109,7 @@ fun splitText(text: String): List<String> = buildList {
 // Anchor unchanged sentences. A one-for-one edit keeps its speaker but invalidates its reading.
 fun revise(old: List<Line>, text: String): List<Line> {
     val next = splitText(text).map { Line(it) }.toMutableList()
-    if (old.none { it.speaker != null || it.qwen != null || it.personal != null || it.reading.isNotEmpty() }) return next
+    if (old.none { it.hasEdits }) return next
     val positions = old.indices.groupBy { old[it].text }
     var start = 0
     var target = 0

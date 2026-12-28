@@ -51,7 +51,7 @@ class ModelLibraryTest {
         val library = ModelLibrary(dir)
         assertTrue(library.open().installed.isEmpty())
         assertTrue(dir.listFiles()!!.isEmpty())
-        assertEquals(5, initialCatalog.size)
+        assertEquals(Model.entries.toSet(), initialCatalog.keys)
         for (release in initialCatalog.values) assertEquals(release, Release.decode(release.encode()))
         val (next, _) = archive(1)
         library.recordCheck(listOf(next))
@@ -144,6 +144,20 @@ class ModelLibraryTest {
         assertTrue(newer.newerThan(small))
     }
 
+    @Test fun largeTalkersShareTheTokenizerAndDoNotOverflowDownloadSizes() {
+        val preset = initialCatalog.getValue(Model.QWEN17)
+        val clone = initialCatalog.getValue(Model.CLONE17)
+        assertEquals(2333984928L, Inventory().downloadBytes(preset))
+        assertEquals(2370598880L, Inventory().downloadBytes(clone))
+        val small = initialCatalog.getValue(Model.QWEN)
+        val installed = Inventory(mapOf(small.model to small))
+        assertEquals(preset.bytes, installed.downloadBytes(preset))
+        assertEquals(clone.bytes, installed.downloadBytes(clone))
+        assertNull(Model.forArchive("qwen-talker-1.7b-base-Q4_K_M.gguf"))
+        assertThrows(IllegalArgumentException::class.java) { preset.copy(bytes = 2300L * MIB + 1) }
+        assertThrows(IllegalArgumentException::class.java) { small.copy(bytes = preset.bytes) }
+    }
+
     @Test fun qwenImportOrderSharedCodecRemovalAndFailedUpgrade() {
         val dir = temp.newFolder()
         val lib = ModelLibrary(dir)
@@ -156,7 +170,11 @@ class ModelLibraryTest {
             bytes = bytes.size.toLong(), digest = hash(bytes), published = stamp, codec = codec)
         val preset = make(Model.QWEN, a)
         val clone = make(Model.CLONE, b)
-        lib.recordCheck(listOf(preset, clone))
+        val largeCustom = "1.7b custom".toByteArray()
+        val largeBase = "1.7b base".toByteArray()
+        val custom17 = make(Model.QWEN17, largeCustom)
+        val clone17 = make(Model.CLONE17, largeBase)
+        lib.recordCheck(listOf(preset, clone, custom17, clone17))
         lib.load(b)
         assertTrue(lib.inventory().installed.isEmpty())
         assertEquals(codec.bytes, lib.inventory().downloadBytes(clone))
@@ -188,7 +206,15 @@ class ModelLibraryTest {
         lib.remove(Model.QWEN)
         assertEquals(mapOf(Model.CLONE to clone), lib.open().installed)
         assertArrayEquals(token, lib.filesFor(clone).codec!!.readBytes())
+        lib.load(largeCustom)
+        lib.load(largeBase)
         lib.remove(Model.CLONE)
+        assertEquals(mapOf(Model.QWEN17 to custom17, Model.CLONE17 to clone17), lib.open().installed)
+        assertEquals(3, dir.listFiles()!!.count { it.extension == "gguf" })
+        lib.remove(Model.QWEN17)
+        assertArrayEquals(token, lib.filesFor(clone17).codec!!.readBytes())
+        assertArrayEquals(largeBase, lib.filesFor(clone17).model.readBytes())
+        lib.remove(Model.CLONE17)
         assertTrue(lib.inventory().installed.isEmpty())
         assertTrue(dir.listFiles()!!.none { it.extension == "gguf" })
     }

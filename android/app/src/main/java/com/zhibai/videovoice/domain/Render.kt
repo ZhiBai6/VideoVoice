@@ -93,8 +93,8 @@ fun render(
                 val id = line.assigned(settings.model) ?: settings.selected ?: error("请选择个人音色。")
                 val valid = when (settings.model) {
                     Model.MELO -> id == 103
-                    Model.QWEN -> id in QWEN_SPEAKERS
-                    Model.CLONE -> id >= 1000
+                    Model.QWEN, Model.QWEN17 -> id in QWEN_SPEAKERS
+                    Model.CLONE, Model.CLONE17 -> id >= 1000
                     else -> id in SPEAKERS
                 }
                 require(valid && canSpeak(line.speech) && line.speech.length <= MAX_READING) {

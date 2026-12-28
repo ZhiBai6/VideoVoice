@@ -52,24 +52,24 @@ fun ModelControl(studio: StudioViewModel, manage: () -> Unit, voice: () -> Unit,
             }
             val id = studio.script.settings.selected
             val title = id?.let { label(it, studio.profiles) } ?: "创建个人音色"
-            val missing = model == Model.CLONE && studio.profiles.none { it.id == id }
+            val missing = model.isClone && studio.profilesFor(model).none { it.id == id }
             VoiceCard(id ?: 0, model, title, voice, if (missing) voice else preview)
         }
     }
 }
 
 @Composable
-fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Unit, importPackage: () -> Unit) {
+fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: (Model) -> Unit, importPackage: () -> Unit) {
     val state = studio.inventory
     var get by remember { mutableStateOf<Release?>(null) }
     var remove by remember { mutableStateOf<Model?>(null) }
     var clear by remember { mutableStateOf<Model?>(null) }
-    var qwen by rememberSaveable { mutableStateOf(studio.script.settings.model?.isQwen == true) }
+    var group by rememberSaveable { mutableStateOf(studio.script.settings.model?.group ?: ModelGroup.CLASSIC) }
     var previous by remember { mutableStateOf(state.installed) }
     val scroll = rememberScrollState()
     LaunchedEffect(state.installed) {
         val changed = state.installed.filter { (model, release) -> previous[model] != release }
-        changed.keys.map { it.isQwen }.distinct().singleOrNull()?.let { qwen = it }
+        changed.keys.map { it.group }.distinct().singleOrNull()?.let { group = it }
         previous = state.installed
     }
     LaunchedEffect(studio.modelStatus) {
@@ -93,18 +93,26 @@ fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Uni
                 }
             }
             RouteSelector(studio.route, studio::chooseRoute)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Option("Kokoro / Melo", !qwen, Modifier.weight(1f)) { qwen = false }
-                Option("千问 · 克隆", qwen, Modifier.weight(1f)) { qwen = true }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ModelGroup.entries.forEach { item ->
+                    Option(item.title, item == group, Modifier.weight(if (item == ModelGroup.CLASSIC) 1.25f else 1f)) {
+                        group = item
+                    }
+                }
             }
-            Text(if (qwen) "建议使用 6 GB 及以上内存。两个模型共用语音组件。本地导入请多选 tokenizer 和所需的 talker 文件。"
-                else "可本地导入原始 .tar.bz2 模型包。下载中断后可以换线续传。",
+            val tip = when (group) {
+                ModelGroup.CLASSIC -> "可本地导入原始 .tar.bz2 模型包。下载中断后可以换线续传。"
+                ModelGroup.QWEN06 -> "建议使用 6 GB 及以上内存。"
+                ModelGroup.QWEN17 -> "内存占用较高，合成较慢，建议使用 8 GB 及以上内存。"
+            }
+            Text(tip + if (group == ModelGroup.CLASSIC) "" else
+                "千问共享语音组件。首次导入请同时选择 tokenizer 和所需的 talker 文件。",
                 color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             if (studio.modelStatus.isNotBlank()) {
                 Text(studio.modelStatus, Modifier.fillMaxWidth().background(Mist, Small).padding(12.dp),
                     color = Deep, fontSize = 14.sp, lineHeight = 20.sp)
             }
-            Model.entries.filter { it.isQwen == qwen }.forEach { model ->
+            Model.entries.filter { it.group == group }.forEach { model ->
                 val active = studio.selectedModel == model
                 val installed = state.installed[model]
                 val available = state.available.getValue(model)
@@ -156,8 +164,8 @@ fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Uni
                         if (installed != null && !active) {
                             Button({
                                 studio.chooseModel(model)
-                                if (model == Model.CLONE && studio.profiles.none { it.id == studio.script.settings.personal })
-                                    profiles() else dismiss()
+                                if (model.isClone && studio.profilesFor(model).none { it.id == studio.script.settings.selected })
+                                    profiles(model) else dismiss()
                             }, shape = Small,
                                 contentPadding = PaddingValues(horizontal = 18.dp)) { Text("选用") }
                         }
@@ -165,8 +173,11 @@ fun ModelSheet(studio: StudioViewModel, dismiss: () -> Unit, profiles: () -> Uni
                             TextButton(dismiss) { Glyph(Symbol.CHECK, size = 16.dp); Text(" 已选用") }
                         }
                     }
-                    if (model == Model.CLONE && (studio.profiles.isNotEmpty() || installed != null)) {
-                        TextButton(profiles, Modifier.fillMaxWidth()) { Text("个人音色管理（${studio.profiles.size}）") }
+                    if (model.isClone) {
+                        val count = studio.profilesFor(model).size
+                        if (count > 0 || installed != null) {
+                            TextButton({ profiles(model) }, Modifier.fillMaxWidth()) { Text("个人音色管理（$count）") }
+                        }
                     }
                 }
             }

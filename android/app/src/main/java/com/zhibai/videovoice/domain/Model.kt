@@ -4,6 +4,10 @@ import java.time.Instant
 import java.security.MessageDigest
 import java.util.Locale
 
+enum class ModelGroup(val title: String) {
+    CLASSIC("Kokoro / Melo"), QWEN06("千问 0.6B"), QWEN17("千问 1.7B")
+}
+
 /** Only known speech families can supply data. A feed cannot choose URLs, paths or execution settings. */
 enum class Model(
     val key: String,
@@ -11,14 +15,23 @@ enum class Model(
     val description: String,
     val filename: String,
     val workingSpaceMiB: Long,
+    val group: ModelGroup = ModelGroup.CLASSIC,
+    val voiceDim: Int = 0,
 ) {
     SMALL("kokoro-int8", "Kokoro 量化版", "100 种中英文音色 · 较省内存", "model.int8.onnx", 230),
     MELO("melo", "MeloTTS", "中英混读 · 单一女声", "model.onnx", 210),
     FULL("kokoro", "Kokoro 全精度版", "100 种中英文音色 · 内存占用较高", "model.onnx", 455),
-    QWEN("qwen", "千问 · 预设音色", "Qwen3-TTS 0.6B · 9 种音色", "qwen-talker-0.6b-customvoice-Q8_0.gguf", 0),
-    CLONE("clone", "千问 · 音色克隆", "Qwen3-TTS 0.6B Base · 个人音色", "qwen-talker-0.6b-base-Q8_0.gguf", 0);
+    QWEN("qwen", "千问 0.6B · 预设音色", "Qwen3-TTS CustomVoice · 9 种音色",
+        "qwen-talker-0.6b-customvoice-Q8_0.gguf", 0, ModelGroup.QWEN06),
+    CLONE("clone", "千问 0.6B · 音色克隆", "Qwen3-TTS Base · 个人音色",
+        "qwen-talker-0.6b-base-Q8_0.gguf", 0, ModelGroup.QWEN06, 1024),
+    QWEN17("qwen-1.7b", "千问 1.7B · 预设音色", "Qwen3-TTS CustomVoice · 9 种音色",
+        "qwen-talker-1.7b-customvoice-Q8_0.gguf", 0, ModelGroup.QWEN17),
+    CLONE17("clone-1.7b", "千问 1.7B · 音色克隆", "Qwen3-TTS Base · 个人音色",
+        "qwen-talker-1.7b-base-Q8_0.gguf", 0, ModelGroup.QWEN17, 2048);
 
-    val isQwen get() = this == QWEN || this == CLONE
+    val isQwen get() = group != ModelGroup.CLASSIC
+    val isClone get() = voiceDim > 0
 
     val required: Set<String> get() = if (isQwen) setOf(filename, TOKENIZER) else if (this == MELO) {
         setOf(filename, "tokens.txt", "lexicon.txt", "date.fst", "phone.fst", "number.fst", "LICENSE")
@@ -28,11 +41,11 @@ enum class Model(
     }
 
     companion object {
+        val qwenModels = entries.filter { it.isQwen }
         fun byKey(key: String) = entries.firstOrNull { it.key == key }
 
         fun forArchive(name: String): Model? = when {
-            name == QWEN.filename -> QWEN
-            name == CLONE.filename -> CLONE
+            name.endsWith(".gguf") -> qwenModels.firstOrNull { it.filename == name }
             name == "vits-melo-tts-zh_en.tar.bz2" -> MELO
             Regex("""kokoro-int8-multi-lang-v1_[1-9]\d?\.tar\.bz2""").matches(name) -> SMALL
             Regex("""kokoro-multi-lang-v1_[1-9]\d?\.tar\.bz2""").matches(name) -> FULL
@@ -48,10 +61,12 @@ fun sizeText(bytes: Long) = String.format(Locale.ROOT, "%.1f MiB", bytes.toDoubl
 data class ModelFile(val name: String, val bytes: Long, val digest: String) {
     init {
         require(digest.matches(Regex("[0-9a-f]{64}")))
+        val model = Model.forArchive(name)
         val max = when {
             name == TOKENIZER -> 480L
-            Model.forArchive(name)?.isQwen == true -> 1400L
-            Model.forArchive(name) == Model.FULL -> 720L
+            model?.group == ModelGroup.QWEN17 -> 2300L
+            model?.isQwen == true -> 1400L
+            model == Model.FULL -> 720L
             else -> 340L
         }
         require(bytes in 1..max * MIB)
@@ -123,6 +138,10 @@ val initialCatalog = listOf(
     Release(Model.QWEN.filename, 968588544, "4eb38675c736ed6ac72012846ac8d6ef80e5af8bc05726870f0b3a6569588519",
         Instant.parse("2026-09-09T15:05:30Z"), QWEN_REV, codec),
     Release(Model.CLONE.filename, 992615488, "d54dbaf10591421fa764ed630d764efa717ae40cd959bd48c66d4eb1af226426",
+        Instant.parse("2026-09-09T15:05:30Z"), QWEN_REV, codec),
+    Release(Model.QWEN17.filename, 2042834304L, "cab2cff67a0a557310febe558dc83076b28ed790e491867eb2751759f4cd89fa",
+        Instant.parse("2026-09-09T15:05:30Z"), QWEN_REV, codec),
+    Release(Model.CLONE17.filename, 2079448256L, "4b9a33a236908dd9435a42f7a396e38038329d053b704342a6413c08544c4fda",
         Instant.parse("2026-09-09T15:05:30Z"), QWEN_REV, codec),
 ).associateBy { it.model }
 

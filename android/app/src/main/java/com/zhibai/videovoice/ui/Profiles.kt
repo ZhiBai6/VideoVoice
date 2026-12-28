@@ -24,13 +24,14 @@ import com.zhibai.videovoice.storage.MAX_TRANSCRIPT
 import java.util.Locale
 
 @Composable
-fun ProfileSheet(studio: StudioViewModel, dismiss: () -> Unit, models: () -> Unit, create: () -> Unit) {
+fun ProfileSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, models: () -> Unit, create: () -> Unit) {
     var removal by remember { mutableStateOf<Profile?>(null) }
-    val ready = Model.CLONE in studio.inventory.installed
-    Sheet("个人音色", dismiss) {
+    val ready = model in studio.inventory.installed
+    val profiles = studio.profilesFor(model)
+    Sheet("个人音色 · ${model.group.title}", dismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("声音特征只保存在本机。请使用本人或已获授权的录音。",
+            Text("个人音色只保存在本机。0.6B 和 1.7B 需分别创建，可使用同一段已获授权的录音。",
                 color = Muted, fontSize = 14.sp)
             Button({
                 if (ready) {
@@ -40,16 +41,16 @@ fun ProfileSheet(studio: StudioViewModel, dismiss: () -> Unit, models: () -> Uni
             }, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = Small) {
                 Glyph(Symbol.SOUND)
                 Spacer(Modifier.width(7.dp))
-                Text(if (ready) "创建个人音色" else "安装千问音色克隆模型", fontSize = 16.sp)
+                Text(if (ready) "创建个人音色" else "安装${model.title}", fontSize = 16.sp)
             }
             if (studio.voiceStatus.isNotBlank()) Text(studio.voiceStatus, color = Deep, fontSize = 14.sp)
-            if (studio.profiles.isEmpty()) {
+            if (profiles.isEmpty()) {
                 Text("还没有个人音色。准备一段 3–30 秒的清晰人声，即可离线创建。",
                     Modifier.fillMaxWidth().background(Base, Small).padding(16.dp),
                     fontSize = 15.sp, lineHeight = 22.sp, color = Muted)
             }
-            studio.profiles.forEach { voice ->
-                val selected = studio.selectedModel == Model.CLONE && studio.script.settings.personal == voice.id
+            profiles.forEach { voice ->
+                val selected = studio.selectedModel == model && studio.script.settings.selected == voice.id
                 Row(Modifier.fillMaxWidth().background(if (selected) Mist else Base, Small)
                     .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -59,7 +60,7 @@ fun ProfileSheet(studio: StudioViewModel, dismiss: () -> Unit, models: () -> Uni
                     }
                     if (ready) {
                         TextButton({
-                            studio.changeSettings(studio.script.settings.copy(model = Model.CLONE, personal = voice.id))
+                            studio.changeSettings(studio.script.settings.copy(model = model).choose(voice.id))
                             dismiss()
                         }) { Text(if (selected) "已选用" else "选用") }
                     }
@@ -78,7 +79,7 @@ fun ProfileSheet(studio: StudioViewModel, dismiss: () -> Unit, models: () -> Uni
 }
 
 @Composable
-fun CreateSheet(studio: StudioViewModel, dismiss: () -> Unit, done: () -> Unit) {
+fun CreateSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, done: () -> Unit) {
     val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf("") }
     var words by rememberSaveable { mutableStateOf("") }
@@ -96,7 +97,7 @@ fun CreateSheet(studio: StudioViewModel, dismiss: () -> Unit, done: () -> Unit) 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) studio.importRecording(uri)
     }
-    Sheet("创建个人音色", dismiss) {
+    Sheet("创建个人音色 · ${model.group.title}", dismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("选择 3–30 秒的单人讲话。尽量在安静的地方录制，避免背景音乐。",
@@ -159,7 +160,7 @@ fun CreateSheet(studio: StudioViewModel, dismiss: () -> Unit, done: () -> Unit) 
             Text("仅在手机上处理。保存音色特征和所填原文，应用不保留原始录音。", fontSize = 13.sp, color = Muted)
             Button({
                 studio.stopReference()
-                studio.createVoice(name, words, consent)
+                studio.createVoice(model, name, words, consent)
             }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = Small,
                 enabled = !recording && clip != null && consent && name.isNotBlank()) {
                 Text("创建并选用", fontSize = 16.sp)

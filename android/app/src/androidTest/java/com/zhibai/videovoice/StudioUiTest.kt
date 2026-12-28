@@ -58,10 +58,19 @@ class StudioUiTest {
         val vm = studio()
         val before = vm.inventory
         tap(if (vm.selectedModel == null) "选择模型" else "模型管理")
-        tap("千问 · 克隆")
+        tap("千问 0.6B")
         fun card(model: Model) = ui.onNode(hasText(model.title) and !hasClickAction()).assertExists()
         card(Model.CLONE)
         card(Model.QWEN)
+        tap("千问 1.7B")
+        card(Model.CLONE17)
+        card(Model.QWEN17)
+        ui.onNodeWithText(Model.QWEN.title).assertDoesNotExist()
+        if (before.installed.isEmpty() && before.partial.isEmpty()) {
+            ui.onAllNodesWithText("下载").onFirst().performScrollTo().performClick()
+            await("确认下载")
+            tap("取消")
+        }
         tap("Kokoro / Melo")
         card(Model.FULL)
         card(Model.SMALL)

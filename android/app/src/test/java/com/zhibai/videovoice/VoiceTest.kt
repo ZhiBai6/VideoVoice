@@ -5,6 +5,7 @@ import com.zhibai.videovoice.audio.adjustTempo
 import com.zhibai.videovoice.audio.reference
 import com.zhibai.videovoice.domain.*
 import com.zhibai.videovoice.storage.Profiles
+import java.io.DataOutputStream
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -62,12 +63,41 @@ class VoiceTest {
         assertEquals(listOf(b), store.list())
     }
 
+    @Test fun identifiesLegacyAndLargeProfilesEvenWhenTheirPayloadsAreTheSameLength() {
+        val dir = temp.newFolder()
+        val store = Profiles(dir)
+        val data = ByteArray(8192 + 64 * 40)
+        DataOutputStream(dir.resolve("1001.voice").outputStream()).use {
+            it.writeInt(1)
+            it.writeUTF("旁白")
+            it.writeUTF("你好")
+            it.writeInt(data.size)
+            it.write(data)
+        }
+        val large = store.save("旁白", "你好", data, Model.CLONE17)
+        assertEquals(Model.CLONE, store.load(1001).profile.model)
+        assertEquals(Model.CLONE17, store.load(large.id).profile.model)
+        assertEquals(2, Profiles(dir).list().size)
+        val plain = store.save("新音色", "", ByteArray(8192), Model.CLONE17)
+        assertEquals(plain, store.load(plain.id).profile)
+        assertThrows(IllegalArgumentException::class.java) { store.save("损坏", "", ByteArray(4096), Model.CLONE17) }
+        assertThrows(IllegalArgumentException::class.java) { store.save("错误", "", ByteArray(8192), Model.CLONE) }
+        store.remove(large)
+        assertEquals("旁白", store.load(1001).profile.name)
+    }
+
     @Test fun changingEnginesDoesNotEraseVoiceSelections() {
         val line = Line("早上好。", 58).withVoice(Model.QWEN, 115).withVoice(Model.CLONE, 1981)
+            .withVoice(Model.CLONE17, 2134)
         val revised = revise(listOf(line), "中午好。").single()
         assertEquals(line.copy(text = "中午好。"), revised)
         val expected = mapOf(Model.SMALL to 58, Model.MELO to 103, Model.QWEN to 115,
-            Model.CLONE to 1981, Model.FULL to 58)
+            Model.CLONE to 1981, Model.FULL to 58, Model.QWEN17 to 115, Model.CLONE17 to 2134)
+        val settings = Settings(model = Model.CLONE).choose(1234).copy(model = Model.CLONE17)
+        assertNull(settings.selected)
+        assertEquals(1234, settings.choose(5678).copy(model = Model.CLONE).selected)
+        val onlyLarge = Line("你好。").withVoice(Model.CLONE17, 5678)
+        assertEquals(5678, revise(listOf(onlyLarge), "早上好。").single().assigned(Model.CLONE17))
         val speakerIds = mutableListOf<Int>()
         val engine = Speech { _, speaker, _ -> speakerIds += speaker; FloatArray(9000) { .15f } }
         for (model in expected.keys) render(temp.newFolder(), listOf(revised), Settings(model = model), engine)

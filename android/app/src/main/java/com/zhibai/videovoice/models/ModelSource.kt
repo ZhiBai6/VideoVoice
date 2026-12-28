@@ -76,13 +76,13 @@ internal fun parseHuggingFace(json: String): List<Release> {
         for (i in 0 until siblings.length()) {
             val file = siblings.getJSONObject(i)
             val name = file.optString("rfilename")
-            if (name !in setOf(TOKENIZER, Model.QWEN.filename, Model.CLONE.filename)) continue
+            if (name != TOKENIZER && Model.qwenModels.none { it.filename == name }) continue
             val lfs = file.getJSONObject("lfs")
             require(file.getLong("size") == lfs.getLong("size"))
             put(name, ModelFile(name, file.getLong("size"), lfs.getString("sha256")))
         }
     }
-    return listOfNotNull(files[Model.QWEN.filename], files[Model.CLONE.filename]).map {
+    return Model.qwenModels.mapNotNull { files[it.filename] }.map {
         Release(it.name, it.bytes, it.digest, published, revision, files.getValue(TOKENIZER))
     }
 }

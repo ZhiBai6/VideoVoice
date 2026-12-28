@@ -9,7 +9,7 @@
 
 namespace {
 constexpr int rate = 24000;
-constexpr int dim = 1024;
+bool validDimension(int dim) { return dim == 1024 || dim == 2048; }
 constexpr int books = 16;
 constexpr int framesMax = 375;
 const char* speakers[] = {
@@ -64,13 +64,14 @@ extern "C" JNIEXPORT void JNICALL VV(release)(JNIEnv*, jobject, jlong handle) {
 
 extern "C" JNIEXPORT void JNICALL VV(cancel)(JNIEnv*, jobject) { ++cancellation; }
 
-// Payload: 1024 float32 speaker features and, if transcribed, 16 x T int32 codec indices.
+// 0.6B uses 1024 floats and 1.7B uses 2048. The optional 16 x T codes make
+// the payload lengths overlap, so always use the selected model's dimension.
 // These data stay in app-private storage. Neither the source file nor a waveform is kept.
 extern "C" JNIEXPORT jbyteArray JNICALL VV(extract)(JNIEnv* env, jobject, jlong handle,
-                                                    jfloatArray samples, jboolean transcribed) {
+                                                    jfloatArray samples, jboolean transcribed, jint dim) {
     try {
         const int n = env->GetArrayLength(samples);
-        if (!handle || n < rate * 3 || n > rate * 30) return nullptr;
+        if (!handle || !validDimension(dim) || n < rate * 3 || n > rate * 30) return nullptr;
         std::vector<float> pcm(n);
         env->GetFloatArrayRegion(samples, 0, n, pcm.data());
         for (float f : pcm) if (!std::isfinite(f) || std::abs(f) > 1.1f) return nullptr;
@@ -90,7 +91,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL VV(extract)(JNIEnv* env, jobject, jlong 
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL VV(speak)(JNIEnv* env, jobject, jlong handle,
-        jbyteArray prompt, jint speaker, jint limit, jbyteArray features, jbyteArray transcript) {
+        jbyteArray prompt, jint speaker, jint limit, jbyteArray features, jbyteArray transcript, jint dim) {
     try {
         uint64_t token = cancellation.load();
         const auto text = utf8(env, prompt);
@@ -106,6 +107,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL VV(speak)(JNIEnv* env, jobject, jlong h
         std::vector<int32_t> codes;
         const auto words = utf8(env, transcript);
         if (features) {
+            if (!validDimension(dim)) return nullptr;
             const int tail = env->GetArrayLength(features) - 4 * dim;
             if (tail < 0 || tail > framesMax * books * 4 || tail % (books * 4) || (tail == 0) != words.empty())
                 return nullptr;
@@ -123,7 +125,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL VV(speak)(JNIEnv* env, jobject, jlong h
                 job.ref_text = words.c_str();
             }
         } else {
-            if (speaker < 0 || speaker >= 9) return nullptr;
+            if (dim != 0 || speaker < 0 || speaker >= 9) return nullptr;
             job.speaker = speakers[speaker];
         }
         Audio output;
