@@ -23,7 +23,7 @@ import com.zhibai.videovoice.Work
 import com.zhibai.videovoice.domain.Line
 import com.zhibai.videovoice.domain.Model
 
-private enum class Panel { VOICE, MODELS, PROFILES, CREATE, CLEAR, HISTORY, EXPORT, ABOUT }
+private enum class Panel { VOICE, MODELS, PROFILES, CREATE, CLEAR, HISTORY, EXPORT, ABOUT, COMPUTE }
 
 @Composable
 fun Studio(studio: StudioViewModel) {
@@ -52,7 +52,7 @@ fun Studio(studio: StudioViewModel) {
         focus.clearFocus()
         val model = studio.selectedModel
         if (model == null) {
-            open(Panel.MODELS)
+            open(if (studio.usePc) Panel.COMPUTE else Panel.MODELS)
             return
         }
         if (model.isClone && sample?.assigned(model) == null &&
@@ -110,7 +110,8 @@ fun Studio(studio: StudioViewModel) {
                 editLine = { editing = it },
                 playLine = { start(it) }
             )
-            ModelControl(studio, { open(Panel.MODELS) }, {
+            ComputeControl(studio) { open(Panel.COMPUTE) }
+            ModelControl(studio, { open(if (studio.usePc) Panel.COMPUTE else Panel.MODELS) }, {
                 val model = studio.selectedModel
                 if (model?.isClone == true) manageProfiles(model) else open(Panel.VOICE)
             }, { start(Line(AUDITION)) })
@@ -120,13 +121,16 @@ fun Studio(studio: StudioViewModel) {
 
     val close = { panel = null }
     when (panel) {
+        Panel.COMPUTE -> ComputeSheet(studio, close)
         Panel.MODELS -> ModelSheet(studio, close, ::manageProfiles) {
             runCatching { importModel.launch(arrayOf("*/*")) }.onFailure {
                 close()
                 studio.notifyUser("无法打开文件选择器。")
             }
         }
-        Panel.PROFILES -> ProfileSheet(studio, profileModel, close, { open(Panel.MODELS) }) { open(Panel.CREATE) }
+        Panel.PROFILES -> ProfileSheet(studio, profileModel, close, {
+            open(if (studio.usePc) Panel.COMPUTE else Panel.MODELS)
+        }) { open(Panel.CREATE) }
         Panel.CREATE -> CreateSheet(studio, profileModel, { studio.discardReference(); open(Panel.PROFILES) }, close)
         Panel.VOICE -> VoiceSheet(script.settings.model, script.settings.selected, studio.profiles, close) {
             studio.changeSettings(script.settings.choose(it))

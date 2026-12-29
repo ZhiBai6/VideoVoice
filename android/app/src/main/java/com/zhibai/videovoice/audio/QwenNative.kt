@@ -8,5 +8,5 @@ internal object QwenNative {
     external fun cancel()
     external fun extract(handle: Long, samples: FloatArray, transcribed: Boolean, dimension: Int): ByteArray?
     external fun speak(handle: Long, prompt: ByteArray, speaker: Int, limit: Int,
-                       features: ByteArray?, transcript: ByteArray?, dimension: Int): FloatArray?
+                       features: ByteArray?, transcript: ByteArray?, dimension: Int, seed: Long = -1L): FloatArray?
 }

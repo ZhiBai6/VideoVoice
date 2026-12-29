@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from voices import is_personal
-from model_paths import MODEL, MELO_DIR, QWEN_DIR, active_dir
+from model_paths import MODEL, MELO_DIR, QWEN_DIR, QWEN17_DIR, active_dir
 
 RATE = 24000
 FEMALE = (1,2,3,4,5,6,7,8,17,18,19,21,22,23,24,26,27,28,32,36,38,39,40,42,
@@ -25,17 +25,20 @@ MALE = (9,10,11,12,13,14,15,16,20,25,29,30,31,33,34,35,37,41,45,50,52,53,
 KOKORO = 'Kokoro'
 MELO = 'MeloTTS'
 QWEN = 'Qwen3-TTS'
-ENGINES = (KOKORO, MELO, QWEN)
+QWEN17 = '千问 1.7B'
+QWENS = (QWEN, QWEN17)
+ENGINES = (KOKORO, MELO, *QWENS)
 # Worker indices are stable across builds. Never derive them from translated display names.
 _QWEN = [('vivian', 'Vivian'), ('serena','Serena'), ('ono_anna','安奈'), ('sohee','素熙'),
          ('uncle_fu','傅叔'), ('dylan','京腔'), ('eric','川话'), ('ryan','Ryan'), ('aiden','Aiden')]
 _GROUPS = {KOKORO:(range(3,58),range(58,103)), MELO:((103,),()), QWEN:(range(110,114),range(114,119))}
+_GROUPS[QWEN17]=(range(120,124),range(124,129))
 _BY_ID = {sid: key for key, groups in _GROUPS.items() for group in groups for sid in group}
 
 
 def engine_for(sid):
     if is_personal(sid):
-        return QWEN
+        return QWEN17 if sid.startswith('vv17-') else QWEN
     if sid not in _BY_ID:
         raise ValueError('找不到该音色，请重新选择。')
     return _BY_ID[sid]
@@ -49,8 +52,8 @@ def voices_for(engine, group=None):
 def voice_name(sid,voices=None):
     if is_personal(sid):
         return voices[sid].name if voices and sid in voices else '音色已移除'
-    if engine_for(sid)==QWEN:
-        return _QWEN[sid-110][1]
+    if engine_for(sid) in QWENS:
+        return _QWEN[sid%10][1]
     if sid==103:
         return '中英女声'
     return f'女声 {sid-2:02}' if sid < 58 else f'男声 {sid-57:02}'
@@ -59,8 +62,8 @@ def voice_name(sid,voices=None):
 def voice_code(sid):
     if is_personal(sid):
         return '我的音色'
-    if engine_for(sid)==QWEN:
-        return _QWEN[sid-110][0]
+    if engine_for(sid) in QWENS:
+        return _QWEN[sid%10][0]
     if sid==103:
         return 'zh_en'
     return f'zf_{FEMALE[sid-3]:03}' if sid < 58 else f'zm_{MALE[sid-58]:03}'
@@ -161,7 +164,8 @@ def convert(tools, audio, rate, speed=1.0):
 
 class QwenWorker:
     """One private child process. Fixed frames keep text out of filenames, argv and logs."""
-    def __init__(self, root, device, benchmark=False, clone=False, probe_folder=None):
+    def __init__(self, root, device, benchmark=False, clone=False, probe_folder=None, large=False):
+        self.large=large
         program = root/'backends'/f'qwen-{device}.exe'
         if device=='vulkan' and not (Path(os.getenv('SystemRoot','C:/Windows'))/'System32/vulkan-1.dll').is_file():
             raise RuntimeError('未检测到 Vulkan 运行库。')
@@ -170,7 +174,14 @@ class QwenWorker:
         self.writer = None
         args = [str(program)] + (['--benchmark'] if benchmark else [])
         folder=probe_folder or active_dir(root/'models',QWEN_DIR)
-        if clone:
+        if large:
+            from model_install import available, TOKEN
+            if ('clone17' if clone else 'qwen17') not in available(root):
+                raise FileNotFoundError('请先在模型管理中安装对应的千问 1.7B 模型。')
+            codec=folder/TOKEN.name
+            folder=active_dir(root/'models',QWEN17_DIR)
+            args.extend(['--clone17' if clone else '--preset17',os.path.relpath(codec,folder)])
+        elif clone:
             from model_install import available
             if probe_folder is None and 'clone' not in available(root):
                 raise FileNotFoundError('千问 0.6B Base 音色克隆模型缺失或不完整，请安装含克隆模型的版本。')
@@ -233,17 +244,20 @@ class QwenWorker:
         if not self.clone or not 3*RATE<=len(pcm)<=30*RATE:
             raise ValueError('请选择 3 至 30 秒的参考音频。')
         packet=struct.pack('<III',len(pcm),1,int(with_codes))+np.asarray(pcm,'<f4').tobytes()
-        return self._request(packet,stop,150)
+        return self._request(packet,stop,300 if self.large else 150)
 
     def generate(self,text,sid,stop):
         raw = text.replace('\0','').encode('utf8')
         max_frames = min(980, max(110, len(text)*9+50))
         if not 0<len(raw)<=4096:
             raise ValueError('此句过长，请拆分后再合成。')
-        packet=struct.pack('<III',len(raw),0 if self.clone else sid-110,max_frames)+raw
+        if self.clone and sid.large!=self.large:
+            raise ValueError('音色与模型大小不匹配。')
+        packet=struct.pack('<III',len(raw),0 if self.clone else sid-(120 if self.large else 110),max_frames)+raw
         if self.clone:
             packet+=sid.packet()
-        samples=np.frombuffer(self._request(packet,stop,max(95,min(300,len(text)*5))),'<f4')
+        timeout=max(95,min(300,len(text)*5))
+        samples=np.frombuffer(self._request(packet,stop,timeout*2 if self.large else timeout),'<f4')
         if not np.all(np.isfinite(samples)) or np.max(np.abs(samples))<.003:
             raise RuntimeError('千问没有生成可用语音。')
         return samples
@@ -285,17 +299,18 @@ class EngineBank:
         self.warning = ''
 
     def device_for(self,sid,requested):
-        return 'vulkan' if engine_for(sid)==QWEN and requested=='vulkan' and not self.warning else 'cpu'
+        return 'vulkan' if engine_for(sid) in QWENS and requested=='vulkan' and not self.warning else 'cpu'
 
     def qwen(self, text, sid, speed, device, stop):
         clone=is_personal(sid)
-        if self.worker is not None and (self.worker.device!=device or self.worker.clone!=clone):
+        large=engine_for(sid)==QWEN17
+        if self.worker is not None and (self.worker.device!=device or self.worker.clone!=clone or self.worker.large!=large):
             self.close()
         from model_install import available
-        if not clone and 'qwen' not in available(self.models.parent):
+        if not clone and not large and 'qwen' not in available(self.models.parent):
             raise FileNotFoundError('千问模型不完整，请到模型管理中检查。')
         if self.worker is None:
-            self.worker = QwenWorker(self.models.parent, device,clone=clone)
+            self.worker = QwenWorker(self.models.parent, device,clone=clone,large=large)
         samples = self.worker.generate(text,self.voices[sid] if clone else sid,stop)
         return convert(self.models.parent/'backends', samples,RATE,speed)
 

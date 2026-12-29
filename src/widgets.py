@@ -5,7 +5,7 @@ from PySide6.QtGui import (QColor, QPainter, QPen, QFont, QLinearGradient, QPixm
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QWidget, QPushButton, QLabel, QFrame, QHBoxLayout, QVBoxLayout,
                                QPlainTextEdit, QSizePolicy, QGridLayout, QButtonGroup, QComboBox)
-from engines import KOKORO, QWEN, MELO, engine_for, voices_for, voice_name, voice_code
+from engines import KOKORO, QWENS, MELO, engine_for, voices_for, voice_name, voice_code
 from voices import is_personal
 
 INK, DIM, SEA, LIGHT = '#1B3041', '#657886', '#087F72', '#E5F6F1'
@@ -468,8 +468,8 @@ class VoicePanel(QFrame):
 
     def switch(self, engine):
         ids = voices_for(engine)
-        if engine==QWEN:
-            ids.extend(self.voices)
+        if engine in QWENS:
+            ids.extend(i for i in self.voices if engine_for(i)==engine)
         pick = self.recent.get(engine)
         self.select(pick if pick in ids else ids[0])
 
@@ -481,7 +481,7 @@ class VoicePanel(QFrame):
         if follow:
             group = 3 if is_personal(sid) else int(sid in voices_for(engine,1))
             self.group.button(group).setChecked(True)
-            ids = list(self.voices) if group==3 else voices_for(engine,group)
+            ids = [i for i in self.voices if engine_for(i)==engine] if group==3 else voices_for(engine,group)
             self.page = ids.index(sid)//6 if sid in ids else 0
         self.refresh()
         if old != sid:
@@ -499,9 +499,9 @@ class VoicePanel(QFrame):
     def refresh(self):
         engine = engine_for(self.sid)
         women, men = voices_for(engine,0), voices_for(engine,1)
-        personal = list(self.voices) if engine==QWEN else []
+        personal = [i for i in self.voices if engine_for(i)==engine]
         favorites = [i for i in self.favorites if i in women or i in men or i in personal]
-        self.group.button(3).setVisible(engine==QWEN)
+        self.group.button(3).setVisible(engine in QWENS)
         self.group.button(3).setText(f'我的 {len(personal)}')
         self.group.button(0).setText(f'女声  {len(women)}')
         self.group.button(1).setText(f'男声  {len(men)}')

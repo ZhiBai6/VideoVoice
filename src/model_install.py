@@ -11,7 +11,7 @@ import time
 from urllib.request import Request, urlopen
 
 from engines import MODEL, MELO_DIR, QWEN_DIR, Cancelled
-from model_paths import GROUP, active_dir, metadata, local as check_path
+from model_paths import GROUP, QWEN17_DIR, active_dir, metadata, local as check_path
 
 GITHUB = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/'
 HF = ('https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/'
@@ -42,7 +42,17 @@ MELO=_asset(MELO_DIR+'.tar.bz2',167218472,'826530766943389dad1512371db97997f5167
 TOKEN=_asset('qwen-tokenizer-12hz-Q8_0.gguf',291150624,'1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94')
 CUSTOM=_asset('qwen-talker-0.6b-customvoice-Q8_0.gguf',968588544,'4eb38675c736ed6ac72012846ac8d6ef80e5af8bc05726870f0b3a6569588519')
 BASE=_asset('qwen-talker-0.6b-base-Q8_0.gguf',992615488,'d54dbaf10591421fa764ed630d764efa717ae40cd959bd48c66d4eb1af226426')
-CATALOG={'melo':(MELO,), 'kokoro':(KOKORO,), 'qwen':(TOKEN,CUSTOM), 'clone':(TOKEN,BASE)}
+def _large(kind,size,digest):
+    name=f'qwen-talker-1.7b-{kind}-Q8_0.gguf'
+    return Asset(name,size,digest,HF.replace('huggingface.co','hf-mirror.net')+name+'?download=true',
+                 QWEN17_DIR,TOKEN.stamp,TOKEN.revision)
+
+
+CUSTOM17=_large('customvoice',2042834304,'cab2cff67a0a557310febe558dc83076b28ed790e491867eb2751759f4cd89fa')
+BASE17=_large('base',2079448256,'4b9a33a236908dd9435a42f7a396e38038329d053b704342a6413c08544c4fda')
+LARGE_MODELS={'qwen17':CUSTOM17,'clone17':BASE17}
+CATALOG={'melo':(MELO,), 'kokoro':(KOKORO,), 'qwen':(TOKEN,CUSTOM), 'clone':(TOKEN,BASE),
+         **{k:(TOKEN,a) for k,a in LARGE_MODELS.items()}}
 COMPONENTS={'melo':MELO,'kokoro':KOKORO,'token':TOKEN,'qwen':CUSTOM,'clone':BASE}
 GROUP_KEYS={'melo':('melo',),'kokoro':('kokoro',),'qwen':('token','qwen','clone')}
 KEY_FILES={MODEL:{'model.onnx':325561476,'voices.bin':53790720,'tokens.txt':1111,'date-zh.fst':59154,
@@ -79,6 +89,11 @@ def available(root):
 def required(root,keys):
     want=[]
     for key in keys:
+        if key in LARGE_MODELS:
+            for a in (current_assets(root,'qwen')['token'], LARGE_MODELS[key]):
+                if a not in want and not installed(root,a):
+                    want.append(a)
+            continue
         group='qwen' if key=='clone' else key
         active=current_assets(root,group)
         for name in (('token',key) if group=='qwen' else (key,)):
@@ -120,7 +135,11 @@ def fetch(a,path,progress,stop,opener=urlopen):
             headers['Range']=f'bytes={start}-'
         try:
             progress(start,'连接下载源')
-            with opener(Request(a.url,headers=headers),timeout=20) as res:
+            url=a.url
+            if url.startswith(('https://huggingface.co/', 'https://hf-mirror.net/')):
+                host='huggingface.co' if attempt==1 else 'hf-mirror.net'
+                url='https://'+host+'/'+url.split('/',3)[3]
+            with opener(Request(url,headers=headers),timeout=20) as res:
                 if not res.geturl().lower().startswith('https://'):
                     raise ValueError('下载源未使用 HTTPS。')
                 if res.status==200:
@@ -147,7 +166,7 @@ def fetch(a,path,progress,stop,opener=urlopen):
         except (OSError,IncompleteRead) as exc:
             check_stop(stop)
             if attempt==2:
-                source='Hugging Face' if a.folder==QWEN_DIR else 'GitHub'
+                source='千问模型源' if a.folder not in KEY_FILES else 'GitHub'
                 raise ValueError(f'暂时无法从 {source} 完成下载。已保留进度，可重试或导入本地文件。') from exc
             progress(start,'连接中断，正在重试')
             for _ in range(10):
@@ -197,7 +216,7 @@ def _publish(path,a,root,stop):
     models.mkdir(exist_ok=True)
     if models.is_symlink() or models.is_junction() or final.is_symlink() or final.is_junction():
         raise ValueError('请使用本地模型目录。')
-    if a.folder==QWEN_DIR:
+    if a.folder in (QWEN_DIR,QWEN17_DIR):
         final.mkdir(exist_ok=True)
         check_stop(stop)
         os.replace(path,final/a.name)
@@ -236,7 +255,7 @@ def install(root,assets,tell,stop,local=None):
                 # Units are KiB so that several GB fit the signed Qt progress signal.
                 tell((completed+count)//1024,total//1024,f'{label}  {index}/{len(assets)}  ·  {a.name}')
             existing=part.stat().st_size if part.exists() else 0
-            extra=max(a.size*2,215000000) if a.folder!=QWEN_DIR else 0
+            extra=max(a.size*2,215000000) if a.folder in KEY_FILES else 0
             if shutil.disk_usage(root).free < a.size-min(existing,a.size)+extra+16000000:
                 raise ValueError('空间不足，请先腾出磁盘空间。')
             if local is None:
@@ -254,7 +273,7 @@ def install(root,assets,tell,stop,local=None):
                             progress(target.tell(),'复制模型')
                     if not verify(part,a,stop):
                         raise ValueError('模型复制校验失败。')
-            progress(a.size,'正在解压安装' if a.folder!=QWEN_DIR else '正在安装')
+            progress(a.size,'正在解压安装' if a.folder in KEY_FILES else '正在安装')
             _publish(part,a,root,stop)
             if not installed(root,a):
                 raise ValueError('模型文件不完整，请检查目录或重试。')

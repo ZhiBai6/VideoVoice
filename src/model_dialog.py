@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication,QCheckBox,QDialog,QFileDialog,QProgressBar,
                                QSizePolicy,QWidget,QStackedWidget)
-from model_install import available,required,install,current_assets,GROUP_KEYS,installed
+from model_install import available,required,install,current_assets,GROUP_KEYS,installed,LARGE_MODELS
 from model_monitor import ModelMonitor
 from model_update_ui import UpdatePanel
 from widgets import box,label,button,divider,frame
@@ -12,7 +12,9 @@ OPTIONS={
     'melo':('MeloTTS','中英女声  ·  适合日常口播，下载量最小'),
     'kokoro':('Kokoro','100 种中文音色  ·  男女声可选'),
     'qwen':('千问预设音色','9 种音色  ·  支持 CPU 和 Vulkan 测速'),
-    'clone':('千问音色克隆','0.6B Base  ·  用自己的录音创建个人音色')
+    'clone':('千问音色克隆','0.6B Base  ·  用自己的录音创建个人音色'),
+    'qwen17':('千问 1.7B 预设','9 种音色  ·  CPU / Vulkan'),
+    'clone17':('千问 1.7B 克隆','1.7B Base  ·  与 0.6B 分别创建音色')
 }
 
 
@@ -51,7 +53,7 @@ class ModelDialog(QDialog):
         outer.addWidget(self.pages)
         layout.addWidget(label('只需下载想用的模型。安装后可离线配音，之后也能从右侧「模型」添加。','muted'))
         self.rows=frame()
-        group=box(self.rows,True,7,(14,10,14,10))
+        group=box(self.rows,True,3,(14,8,14,8))
         self.checks={}
         self.amounts={}
         for key,(name,note) in OPTIONS.items():
@@ -76,7 +78,7 @@ class ModelDialog(QDialog):
         layout.addWidget(self.rows)
         self.total=label('','heading')
         layout.addWidget(self.total)
-        self.info=label('千问两项共用 291 MB 组件，只下载一次。下载源为 GitHub 和 Hugging Face。','subtle')
+        self.info=label('千问共用 291 MB 语音组件。1.7B 也可直接导入安卓端的同版 GGUF 文件。','subtle')
         self.info.setWordWrap(True)
         self.info.setMinimumHeight(35)
         self.info.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
@@ -169,6 +171,7 @@ class ModelDialog(QDialog):
             return
         try:
             by_size={a.size:a for group in GROUP_KEYS for a in current_assets(self.root,group).values()}
+            by_size.update({a.size:a for a in LARGE_MODELS.values()})
             local={}
             for file in paths:
                 p=Path(file)

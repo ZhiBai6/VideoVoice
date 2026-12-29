@@ -17,7 +17,7 @@ set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "")
 set(GGML_CPU_REPACK OFF CACHE BOOL "")
 set(GGML_CCACHE OFF CACHE BOOL "")
 set(GGML_ALL_WARNINGS OFF CACHE BOOL "")
-# Android's x86_64 baseline does not require AVX. Use portable kernels on emulators.
+# Only runtime-dispatched kernels can use instructions beyond the ABI baseline.
 foreach(flag AVX AVX2 AVX512 FMA F16C BMI2)
     set(GGML_${flag} OFF CACHE BOOL "")
 endforeach()
@@ -25,9 +25,11 @@ add_compile_definitions(GGML_MAX_NAME=128)
 add_subdirectory("${SOURCES}/ggml" ggml EXCLUDE_FROM_ALL)
 set(QWEN "${SOURCES}/mobile")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/version.h" "#define QWEN_VERSION \"f7e9ad5\"\n")
-add_library(videovoice_qwen SHARED bridge.cpp "${QWEN}/qwen.cpp"
+add_library(videovoice_qwen SHARED bridge.cpp mobile-q8.cpp mobile-f16.cpp "${QWEN}/qwen.cpp"
     "${QWEN}/pipeline-tts.cpp" "${QWEN}/pipeline-codec.cpp")
 target_compile_definitions(videovoice_qwen PRIVATE QWEN_STATIC)
-target_include_directories(videovoice_qwen PRIVATE "${QWEN}" "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(videovoice_qwen PRIVATE "${QWEN}" "${CMAKE_CURRENT_BINARY_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}" "${SOURCES}/ggml/src")
 target_link_libraries(videovoice_qwen PRIVATE ggml ggml-cpu ggml-base android log)
-target_link_options(videovoice_qwen PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--exclude-libs,ALL" "-Wl,-s")
+target_link_options(videovoice_qwen PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--exclude-libs,ALL" "-Wl,-s"
+    "-Wl,--wrap=ggml_vec_dot_q8_0_q8_0" "-Wl,--wrap=ggml_vec_dot_f16_f32")

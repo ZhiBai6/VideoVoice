@@ -3,3 +3,5 @@ sherpa-onnx==1.13.8
 PySide6-Essentials==6.10.3
 PySide6-Addons==6.10.3
 lameenc==1.9.0
+cryptography==46.0.5
+segno==1.6.6

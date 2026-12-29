@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QWidget, QDialog, QLineEdit, QPlainTextEdit, QSta
 
 from dialogs import item,table_widget
 from engine import safe_name,speakable
-from engines import QwenWorker, Cancelled, RATE
+from engines import QwenWorker, Cancelled, RATE, engine_for, QWEN17
 from voices import Voice,read_audio,clean_name,clean_text
 from widgets import label,button,box,divider,frame,icon,SEA
 from microphone import Recorder, wav_bytes
@@ -21,7 +21,7 @@ PROMPT='清晨的阳光穿过树叶，落在窗边的书桌上。推开窗，我
 FILE_HINT='可直接录音，或选择 WAV、MP3、FLAC 文件'
 
 
-def synthesize(root,device,profile,recording,name,text,sample,tell,stop):
+def synthesize(root,device,profile,recording,name,text,sample,tell,stop,large=False):
     """References and previews stay in memory, outside the normal take and fragment caches."""
     pcm=None
     if profile is None:
@@ -34,8 +34,8 @@ def synthesize(root,device,profile,recording,name,text,sample,tell,stop):
         try:
             device_name='Vulkan' if mode=='vulkan' else 'CPU'
             prefix='Vulkan 不可用，已改用 CPU  ·  ' if mode!=device else device_name+'  ·  '
-            tell(1,3,prefix+'正在加载千问 0.6B Base…')
-            worker=QwenWorker(root,mode,clone=True)
+            tell(1,3,prefix+'正在加载千问 '+('1.7B' if large else '0.6B')+' Base…')
+            worker=QwenWorker(root,mode,clone=True,large=large)
             voice=profile
             if voice is None:
                 tell(1,3,prefix+'正在提取音色特征…')
@@ -163,7 +163,11 @@ class VoiceDialog(QDialog):
         title=box()
         title.addWidget(label('克隆音色','title'))
         title.addStretch()
-        title.addWidget(label('Qwen3-TTS  ·  0.6B Base','badge'))
+        self.size_choice=QComboBox()
+        self.size_choice.addItems(['千问 0.6B Base','千问 1.7B Base'])
+        self.size_choice.setAccessibleName('克隆模型')
+        self.size_choice.currentIndexChanged.connect(self.invalidate)
+        title.addWidget(self.size_choice)
         layout.addLayout(title)
         layout.addWidget(label('请使用本人或已获授权的单人录音。时长 3 至 30 秒，建议 5 至 15 秒，避免背景音乐。','muted'))
         row=box()
@@ -270,7 +274,7 @@ class VoiceDialog(QDialog):
         self.table.setRowCount(len(self.ids))
         for row,sid in enumerate(self.ids):
             v=self.library.voices[sid]
-            for c,value in enumerate([v.name,'录音与原文' if v.transcript else '仅音色','千问 0.6B']):
+            for c,value in enumerate([v.name,'录音与原文' if v.transcript else '仅音色','千问 1.7B' if v.large else '千问 0.6B']):
                 self.table.setItem(row,c,item(value))
         self.table.setVisible(bool(self.ids))
         self.blank.setVisible(not self.ids)
@@ -282,6 +286,7 @@ class VoiceDialog(QDialog):
 
     def new_voice(self):
         self.clear_reference()
+        self.size_choice.setCurrentIndex(int(engine_for(self.parent().voice_panel.sid)==QWEN17))
         self.pages.setCurrentIndex(1)
         self.file_label.setText(FILE_HINT)
         self.file_label.setToolTip('')
@@ -467,14 +472,16 @@ class VoiceDialog(QDialog):
             return
         self.stop_sound()
         studio=self.parent()
-        if not studio.ensure_models(['clone'],self):
+        large=self.size_choice.currentIndex()==1 if creating else profile.large
+        if not studio.ensure_models(['clone17' if large else 'clone'],self):
             return
         device=studio.preferred_device
         recording=self.recording
         self.cancelled=False
         def run(tell,stop):
             studio.renderer.close()
-            return synthesize(studio.root,device,profile,recording,name,text,sample,tell,stop)
+            args=(studio.root,device,profile,recording,name,text,sample,tell,stop)
+            return synthesize(*args,large=True) if large else synthesize(*args)
         self.job=self.task_class(run)
         self.job.report.connect(self.report)
         self.job.finished.connect(self.completed)

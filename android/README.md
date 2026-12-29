@@ -1,18 +1,31 @@
-# VideoVoice 安卓离线版 1.1.2
+# VideoVoice 安卓版 1.2.0
 
-这是独立的 Android Studio 工程。安卓端使用 Kotlin、Jetpack Compose、sherpa-onnx 与 qwentts.cpp。不调用电脑版的脚本、服务或程序，单独管理签名、模型、个人音色、草稿与作品。APK 不内置模型，构建也不下载模型。
+这是独立的 Android Studio 工程。安卓端使用 Kotlin、Jetpack Compose、sherpa-onnx 与 qwentts.cpp，单独管理签名、模型、个人音色、草稿与作品。默认在本机计算，可选由同一局域网的 VideoVoice 电脑版配音。APK 不内置模型，构建也不下载模型。
 
 ## 安装与首次配音
 
-下载 [安卓签名安装包](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.2/VideoVoice-1.1.2-android.apk)（[镜像下载](https://gh-proxy.com/https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.1.2/VideoVoice-1.1.2-android.apk)） 或查看 [安卓发布页和校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.1.2)。在手机上打开 APK，按系统提示安装。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。可直接覆盖同签名的 1.0.0 至 1.1.1。升级会保留现有作品、草稿和个人音色。用户操作详见 [使用说明](使用说明.txt)。
+[下载安卓 1.2.0 签名 APK](https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.2.0/VideoVoice-1.2.0-android.apk)（[镜像下载](https://gh-proxy.com/https://github.com/ZhiBai6/VideoVoice/releases/download/android-v1.2.0/VideoVoice-1.2.0-android.apk) · [发布页与校验文件](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.2.0)）。
+
+在手机上打开 APK，按系统提示覆盖安装同签名的 1.0.0 至 1.1.3，可保留现有模型、作品、草稿和个人音色。无需重新下载千问模型。支持 Android 8.0（API 26）及以上的 `arm64-v8a` 和 `x86_64` 系统。应用包名为 `com.zhibai.videovoice`。用户操作详见 [使用说明](使用说明.txt)。若使用[电脑版 1.1.0](https://github.com/ZhiBai6/VideoVoice/releases/tag/v1.1.0) 计算，可直接按下方局域网配对步骤操作。
 
 1. 点「选择模型」或「模型管理」，切换到「Kokoro / Melo」「千问 0.6B」或「千问 1.7B」。
 2. 在需要的模型上点「下载」并确认，或点「本地导入」。新装模型需点「选用」。同机已有的旧版草稿可恢复之前选用的模型与逐句设置。
 3. 使用千问 Base 时先创建个人音色。输入文案或点「填入示例」，点「试听首句」后生成配音。右上角「作品」可找回已完成的音频与文案。
 
+## 使用局域网电脑配音
+
+电脑使用含「局域网」入口的 VideoVoice 1.1.0。在电脑安装需要的模型，选择局域网地址和 CPU 或 Vulkan，再点「开启连接」。电脑端每次启动默认关闭此功能。只需要电脑和手机能互相访问，无需互联网。
+
+1. 手机在「计算设备」点「PC 计算」。优先扫码配对。手动配对时，可点「查找电脑」或输入电脑显示的 IPv4 地址，再输入 8 位校验码及 6 位一次性配对码。配对成功后选择电脑上的模型。
+2. 用「千问 1.7B · 音色克隆」时，可选手机已有的 1.7B 个人音色、新建音色，或使用电脑主动共享的音色。新建时，在手机确认授权后，由电脑计算特征并返回手机保存。电脑共享的音色不能从手机删除或下载。
+3. 手机选择音色，点「生成配音」。每句完成后自动接收语音，全部完成后 WAV 和 SRT 存入手机「作品」。MP3 按需导出。断开连接不影响播放或导出。切回「本机」时只能使用手机已安装的模型和手机上的音色。
+4. 若查找失败，请尝试扫码或手动连接，确认没有启用访客网络隔离，电脑防火墙在专用网络允许 TCP 和 UDP 42861。电脑退出、重新开启连接或手机应用进程结束后需重新配对。应用不在后台自动连接电脑。
+
+仅在可信网络配对。二维码包含完整的临时 TLS 证书指纹。手动配对先核对指纹前 8 位，再固定完整指纹。连接令牌只保存在内存。电脑只接收所需文案和音色特征、原文或创建音色时的录音，计算结果由手机保存。应用不会在断线时自行切到本机或自动重传。
+
 ## 应用更新
 
-1. **1.1.0 或更早版本**需先手动下载并覆盖安装一次 1.1.2。请勿卸载旧版。
+1. **1.1.0 或更早版本**需先手动覆盖安装一次 1.1.1 或更高版本。请勿卸载旧版。
 2. 从 1.1.1 开始，点首页顶部「关于」→「检查应用更新」。仅在点击后联网，检查不会自动下载安装包。
 3. 如有新版，点下载按钮。通过 SHA-256、应用包名、版本号和签名检查后，点「保存安装包」。从系统文件管理器打开保存的 APK，按系统提示确认安装。无需卸载原版。
 
@@ -39,7 +52,7 @@
 - 点「模型管理」→「下载线路」切换，选择会在本机保存。默认「自动」依次尝试镜像 1、镜像 2、原站。也可以只用所选线路。网络中断后可换线点「继续下载」。服务器不支持续传时会重新下载该文件。
 - 镜像 1 使用 [GH-Proxy](https://gh-proxy.com/) 和 [HF-Mirror.net](https://hf-mirror.net/)。镜像 2 使用 [GHProxy.net](https://ghproxy.net/) 和 [HF-Mirror.com](https://hf-mirror.com/)。这些是第三方加速服务，可用性取决于运营商和地区。部分线路可能跳转至原站或其文件服务。上表列出镜像 1 的下载地址。
 - 「检查模型更新」只获取版本信息。新校验值来自 [sherpa-onnx 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) 和 [千问 GGUF 仓库](https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF)。原站不可达时，镜像只能核对应用已知版本。需要确认后才下载或更换模型。1.1.0 的两份旧 Kokoro 压缩包仍可导入。
-- 启动、编辑、克隆、合成、播放和导出均无需联网。手动检查或下载时，仅请求公开版本信息和文件。
+- 本机模式下，编辑、克隆、合成、播放和导出均可离线使用。手动检查或下载时，仅请求公开版本信息和文件。
 - `domain/Model.kt` 记录兼容文件名、版本、字节数、SHA-256 和千问初始版本的提交号。更新仅识别相同系列和格式的新发布文件。下载时限制 HTTPS 主机并核对续传位置。途中取消或断网可保留进度，支持手动清除缓存。
 - `models/ModelLibrary.kt` 在私有目录校验、解压和加载模型。非克隆模型还要试合成。克隆模型在安装时验证引擎加载，创建音色时才处理用户授权的录音。就绪后原子切换版本指针。安装失败保留旧版本。移除模型只影响再次生成，不删除作品和个人音色。
 - 下载与安装需要足够空间容纳压缩包、展开后的新版本以及当前版本。手动导入时系统「下载」目录会另有一份文件，确认已安装后可自行清理。
@@ -84,7 +97,9 @@ python -B prepare.py
 
 也可从根目录运行 `pwsh -NoProfile -File .\android\build.ps1`。首次用 Android Studio 打开本目录前先运行 `prepare.py`。工程使用 Gradle 8.11.1、Android Gradle Plugin 8.10.1 与 Kotlin 2.1.21。其他系统可在本目录运行 `python3 prepare.py` 和 `sh gradlew test lintRelease assembleDebug verifyReleaseApk`。
 
-准备脚本按固定 SHA-256 校验 [sherpa-onnx 1.13.8 安卓库](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.8)、[qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp/tree/f7e9ad57e01b2fb6a3f55785d683e09a19cc0153) 和 [ggml](https://github.com/ServeurpersoCom/ggml/tree/9b044a1dabb929ba14444fab3fdff5ddebe067ee)。脚本在 `.local/sources/mobile` 生成单独的 CPU 版本，直接映射大块只读权重，使用 2048 上下文，关闭后端动态搜索。原始源码和电脑端均保持原样。`native/bridge.cpp` 封装 JNI。每次只加载一个引擎，切换模型或空闲转入后台会释放它。
+准备脚本按固定 SHA-256 校验 [sherpa-onnx 1.13.8 安卓库](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.8)、[qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp/tree/f7e9ad57e01b2fb6a3f55785d683e09a19cc0153) 和 [ggml](https://github.com/ServeurpersoCom/ggml/tree/9b044a1dabb929ba14444fab3fdff5ddebe067ee)。脚本在 `.local/sources/mobile` 生成单独的 CPU 版本，关闭后端动态搜索。原始源码和电脑端均保持原样。`native/bridge.cpp` 封装 JNI。每次只加载一个引擎，切换模型或空闲转入后台会释放它。
+
+千问的主模型和语音组件直接映射大块只读权重。每句开始前，根据提示长度和生成预算按 256 个位置扩展 KV 缓存，最多 2048 个位置。引擎复用至多 4 个计算线程。Q8 和半精度计算先检查处理器能力、对照原始函数验证结果，条件不满足时沿用通用实现。无原文音色只提取说话人特征，有原文时再计算参考编码。提取完成即释放临时计算缓冲区。
 
 ### 签名与升级
 
@@ -100,6 +115,12 @@ pwsh -NoProfile -File .\android\sign.ps1
 
 ## 验证
 
+### 1.2.0 局域网
+
+Android 15 x86_64 模拟器未安装语音模型，通过宿主机映射地址连接电脑 CPU。验证了错误证书被拒绝、手动配对、二维码内容解析、1.7B 预设与合成录音克隆、两句配音自动接收、断开后重载 WAV 和 SRT、导出 MP3、切回本机。用签名 APK 从 1.1.3 覆盖升级，恢复三句草稿并完成配音，退出电脑程序后重启手机应用仍可导出。
+
+调试与发行构建、单元测试、Lint 和 APK 校验通过。Lint 针对配对证书校验的自定义 X509TrustManager 提示一项警告。此实现仅用于局域网配对，要求证书有效且指纹与电脑匹配。电脑 CPU 和 Vulkan 已单独验证 1.7B 预设及带原文克隆。未实测实体手机 Wi-Fi 发现和相机扫码。
+
 - `test` 覆盖文案、逐句切换、时间轴、重采样、变速、音色存储、MP3、模型安装和更新、断点续传校验、取消、损坏文件和共享组件清理。使用小型本地测试包验证更新成功和回滚，无需发布远程测试版本。
 - `verifyReleaseApk` 检查两种架构的引擎，阻止模型或私有数据误入发行包。可用 Build Tools 的 `apksigner verify --verbose --print-certs` 和 `zipalign -c -P 16 4` 复核签名与对齐。
 - 在专用测试设备上执行 `.\gradlew.bat connectedDebugAndroidTest`。设备测试会写入调试应用的草稿与作品。模型测试按已安装的文件启用。要运行完整测试，先安装调试包并导入 Kokoro 量化版及四款千问，再断网执行。也可安装 `assembleDebugAndroidTest` 生成的测试 APK 后使用以下命令。克隆测试的参考音来自千问预设合成，不读取个人录音。
@@ -113,6 +134,31 @@ adb shell am instrument -w com.zhibai.videovoice.debug.test/androidx.test.runner
 ```powershell
 adb shell am instrument -w -e class com.zhibai.videovoice.MirrorTest -e mirrorModels 'kokoro-int8,melo,kokoro,qwen,clone,qwen-1.7b,clone-1.7b' com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
+
+### 1.1.3 千问 1.7B 性能对照
+
+在已安装两款 1.7B 模型及共享组件的专用调试设备上，断网执行以下命令。用 `adb logcat -d -s VVBench:I` 查看分段耗时、实时率、采样数、校验值和进程内存。测试固定随机种子为 42，应用日常配音沿用原有采样方式。
+
+```powershell
+adb shell am instrument -w -e class com.zhibai.videovoice.QwenPerformanceTest -e qwenBench 1 com.zhibai.videovoice.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+同一台 Android 15 x86_64 模拟器，4 核、4096 MiB，优化前后各启动 3 次测试进程，取中位数。使用原有 Q8_0 模型，文案为“你好，世界。”，预设音色为 Vivian。重复合成音频得到 3 秒参考音，用于无原文克隆。下表的合成时间单独计量，排除打开模型和提取音色的时间。
+
+| 项目 | 优化前 | 1.1.3 |
+| --- | ---: | ---: |
+| 预设模型加载 | 1.267 秒 | 1.015 秒 |
+| 预设首次合成 | 13.256 秒 | 13.036 秒 |
+| 保持模型加载后再次合成 | 11.285 秒 | 4.886 秒 |
+| 无原文音色提取 | 2.488 秒 | 0.326 秒 |
+| 克隆首次合成 | 17.278 秒 | 14.004 秒 |
+| 全程进程峰值驻留内存（VmHWM） | 3.11 GiB | 2.16 GiB |
+
+六次测试的预设、克隆输出分别为 32,640 和 44,160 个采样，校验值各自一致。首次加载的文件缓存状态会影响耗时。另用 ARM64 指令模拟对比 Q8 和半精度计算各 120 组输入，结果与原实现逐位一致。以上数据仅代表该测试环境，尚未在 ARM64 真机测量。
+
+另一次长文案与音色克隆回归中，进程峰值约 2.81 GiB。该组覆盖无原文及带原文克隆、重复提取、缓存扩容与再次合成。短句峰值不能作为所有文案的内存上限。
+
+调试版和发行版各通过 25 项单元测试，两种构建的 Lint 均无问题。模拟器通过上述 2 项原生回归及 10 项应用测试。签名包通过 APK v2、v3 验签、16 KiB 对齐和无内置模型检查。覆盖安装 1.1.2 后，1.1.3 成功恢复原有 40 字、3 句的示例草稿。
 
 ### 1.1.2 验证记录
 
@@ -136,5 +182,7 @@ adb shell am instrument -w -e class com.zhibai.videovoice.MirrorTest -e mirrorMo
 - 测试参考音是合成语音。未使用真人录音，未连接 ARM64 实体设备，也未验证真实麦克风收音效果。没有在应用中接入远程语音服务。
 
 ## 第三方组件
+
+扫码界面使用 ZXing Android Embedded 4.3.0 和 ZXing Core 3.5.3，采用 Apache License 2.0。
 
 点主界面顶部的「关于」可查看开源许可。除上面的原生依赖，还包括 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)、[MeloTTS](https://github.com/myshell-ai/MeloTTS)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[eSpeak NG](https://github.com/espeak-ng/espeak-ng)、[Jump3r](https://repo.maven.apache.org/maven2/de/sciss/jump3r/1.0.5/)、[Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) 和 [AndroidX](https://android.googlesource.com/platform/frameworks/support/)。

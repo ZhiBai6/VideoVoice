@@ -78,9 +78,9 @@ def mobile_sources() -> None:
     mobile = SOURCES / "mobile"
     mobile.mkdir(exist_ok=True)
     edits = {
-        # The talker maps the GGUF until after its weights have been released. Use that
-        # mapping directly for large, immutable tensors. Keep fused and converted tensors
-        # on the ordinary allocation path. This also lets Android evict unused vocabulary.
+        # Both GGUF mappings outlive their weights. Share large immutable tensors
+        # with the file cache. Retain a pending allocation per weight group for
+        # wctx_alloc, and leave all converted and fused tensors on the copy path.
         "gguf-weights.h": [
             ("struct GGUFModel {", "struct GGUFModel {\n    ggml_backend_buffer_t mobile_weights;"),
             ("if (gf->gguf) {", """if (gf->mobile_weights) ggml_backend_buffer_free(gf->mobile_weights);
@@ -91,17 +91,48 @@ def mobile_sources() -> None:
     ggml_backend_buffer_set_usage(gf->mobile_weights, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);"""),
             ("wctx->pending.push_back({ tensor, data, nbytes, 0 });", """
     if (nbytes >= 128 * 1024 && ggml_nbytes(tensor) == nbytes &&
-        (name.rfind("talker.", 0) == 0 || name.rfind("code_pred.", 0) == 0)) {
+        (name.rfind("talker.", 0) == 0 || name.rfind("code_pred.", 0) == 0 || !wctx->pending.empty())) {
         if (ggml_backend_tensor_alloc(gf.mobile_weights, tensor, const_cast<void*>(data)) != GGML_STATUS_SUCCESS)
             qt_throw("Cannot map CPU tensor");
     } else {
         wctx->pending.push_back({ tensor, data, nbytes, 0 });
     }"""),
         ],
-        # At most 42 UTF-16 units per prompt, 30 s of conditioning and 428 new frames.
-        "pipeline-tts.cpp": [("pt->talker.head_dim, 4096,", "pt->talker.head_dim, 2048,")],
-        # The CPU backend is statically linked. Do not search device paths for other backends.
-        "backend.h": [("ggml_backend_load_all();", "(void) ggml_backend_dev_count();")],
+        # Use the upstream separate Q/K/V path for the large talker. Keep the
+        # small predictor fused because it runs 15 times per generated frame.
+        "talker-weights.h": [
+            ("a.qkv_w = gf_load_qkv_fused", 'a.qkv_w = strcmp(prefix, "talker") == 0 ? nullptr : gf_load_qkv_fused'),
+        ],
+        "pipeline-tts.cpp": [
+            ('#include "talker-forward.h"', '#include "talker-forward.h"\n#include "mobile-context.h"'),
+            ("pt->talker.head_dim, 4096,", "pt->talker.head_dim, 256,"),
+            ("s.ref_codes_ptr, s.ref_codes_T, &s.prompt)) {", """s.ref_codes_ptr, s.ref_codes_T, &s.prompt) ||
+        !mobile_reserve_context(pt, s.prompt.T_ctx, params->max_new_tokens)) {"""),
+        ],
+        # This header is private to the Android JNI library. Only ICL (reference
+        # with a transcript) consumes the codec encoder's output.
+        "qwen.h": [("struct qt_voice_ref * out);", "struct qt_voice_ref * out, bool encode);")],
+        "qwen.cpp": [
+            ("struct RefJob {", '#include "mobile-runtime.h"\nstruct RefJob {\n    bool encode;'),
+            ("struct qt_context {", "struct qt_context {\n    MobilePool pool{nullptr, ggml_threadpool_free};"),
+            ("if (!pipeline_tts_load(&q->pt,", """mobile_start_pool(q->bp, q->pool);
+        if (!pipeline_tts_load(&q->pt,"""),
+            ("struct qt_voice_ref * out) {", "struct qt_voice_ref * out, bool encode) {"),
+            ("job.audio     = ref_audio_24k;", "job.encode = encode;\n    job.audio = ref_audio_24k;"),
+            ("speaker_encoder_extract(&q->pt.speaker_encoder, q->pt.sched,",
+             "mobile_extract_embedding(&q->pt, q->bp,"),
+            ("pipeline_codec_encode(&q->pt.codec, job->audio, aligned_n)",
+             "mobile_encode_reference(&q->pt.codec, job->audio, aligned_n)"),
+            ("const int            aligned_n = (job->n_samples", """if (!job->encode) return mobile_embedding_only(job->out, emb);
+        const int            aligned_n = (job->n_samples"""),
+        ],
+        # Android exposes logical CPUs to the process. Use up to four workers
+        # without the desktop SMT heuristic. Only load the linked CPU backend.
+        "backend.h": [
+            ("ggml_backend_load_all();", "(void) ggml_backend_dev_count();"),
+            ("std::thread::hardware_concurrency() / 2;", "std::thread::hardware_concurrency();"),
+            ("return n > 0 ? n : 1;", "return n > 4 ? 4 : (n > 0 ? n : 1);"),
+        ],
     }
     for original in (SOURCES / "qwentts.cpp/src").iterdir():
         if original.suffix not in (".h", ".cpp"):

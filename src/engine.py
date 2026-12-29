@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from voices import is_personal
 
-from engines import (RATE, MODEL, KOKORO, MELO, QWEN, Cancelled, EngineBank,
+from engines import (RATE, MODEL, KOKORO, MELO, QWEN, QWEN17, QWENS, Cancelled, EngineBank,
                      engine_for, voice_name, voice_code)
 
 
@@ -196,14 +196,14 @@ class Renderer:
         from model_paths import selected, ORIGINAL
         # Preserve existing Kokoro caches exactly. Different models and devices never collide.
         kind = engine_for(sid)
-        model = {KOKORO:MODEL, MELO:'melo-zh-en-v1', QWEN:'qwen3-06b-q8-v1'}[kind]
+        model = {KOKORO:MODEL, MELO:'melo-zh-en-v1', QWEN:'qwen3-06b-q8-v1',QWEN17:'qwen3-17b-q8-v1'}[kind]
         if is_personal(sid):
             if sid not in self.bank.voices:
                 raise ValueError('个人音色已移除，请重新导入音色包或选择其他音色。')
-            model='qwen-base-06b-q8-v1'
-        if kind==QWEN:
+            model='qwen-base-17b-q8-v1' if kind==QWEN17 else 'qwen-base-06b-q8-v1'
+        if kind in QWENS:
             model += '-' + self.bank.device_for(sid,settings.device)
-        slot = selected(self.bank.models,{KOKORO:'kokoro',MELO:'melo',QWEN:'qwen'}[kind])
+        slot = selected(self.bank.models,{KOKORO:'kokoro',MELO:'melo',QWEN:'qwen',QWEN17:'qwen'}[kind])
         if slot!=ORIGINAL:
             model += '-'+slot
         key = f'v1-{model}-{sid}-{settings.speed}-{text}'

@@ -14,7 +14,7 @@ static const char* speakers[] = {
     "vivian", "serena", "ono_anna", "sohee", "uncle_fu", "dylan", "eric", "ryan", "aiden"
 };
 
-// The 0.6B Base worker speaks the same length-prefixed protocol. Operation 1
+// Both sizes of Base speak the same length-prefixed protocol. Operation 1
 // turns 24 kHz mono PCM into a reusable embedding and optional codec frames.
 static bool extract_ref(qt_context* model, uint32_t n, bool with_codes) {
     if (n < 3*24000 || n > 30*24000) return false;
@@ -36,11 +36,11 @@ struct Prompt {
     std::string transcript;
     std::vector<float> embedding;
     std::vector<int32_t> codes;
-    bool read(qt_tts_params& job) {
+    bool read(qt_tts_params& job, uint32_t dimension) {
         uint32_t meta[4];
         if (std::fread(meta, 4, 4, stdin) != 4) return false;
         const uint32_t size=meta[0], dim=meta[1], frames=meta[2], k=meta[3];
-        if (size>1600 || dim!=1024 || frames>375 || k!=16 || (size>0)!=(frames>0)) return false;
+        if (size>1600 || dim!=dimension || frames>375 || k!=16 || (size>0)!=(frames>0)) return false;
         embedding.resize(dim);
         codes.resize(frames*k);
         transcript.resize(size);
@@ -62,13 +62,21 @@ struct Prompt {
 
 int main(int argc, char** argv) {
     const bool benchmark = argc == 2 && std::strcmp(argv[1], "--benchmark") == 0;
-    const bool clone = argc == 2 && std::strcmp(argv[1], "--clone") == 0;
+    const bool large = argc == 3 && (std::strcmp(argv[1], "--preset17") == 0 ||
+                                     std::strcmp(argv[1], "--clone17") == 0);
+    const bool clone = (argc == 2 && std::strcmp(argv[1], "--clone") == 0) ||
+                       (large && std::strcmp(argv[1], "--clone17") == 0);
+    if (argc != 1 && !large && !benchmark && !clone) return 1;
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
     qt_init_params params{};
     qt_init_default_params(&params);
     params.talker_path = clone ? "qwen-talker-0.6b-base-Q8_0.gguf" : "qwen-talker-0.6b-customvoice-Q8_0.gguf";
     params.codec_path = "qwen-tokenizer-12hz-Q8_0.gguf";
+    if (large) {
+        params.talker_path = clone ? "qwen-talker-1.7b-base-Q8_0.gguf" : "qwen-talker-1.7b-customvoice-Q8_0.gguf";
+        params.codec_path = argv[2];  // relative path to the shared, actively selected tokenizer
+    }
 #ifdef VV_VULKAN
     params.device = "Vulkan0";
     params.use_fa = false;
@@ -101,7 +109,7 @@ int main(int argc, char** argv) {
         job.lang = "Chinese";
         Prompt prompt;
         if (clone) {
-            if (voice!=0 || !prompt.read(job)) { status=6; break; }
+            if (voice!=0 || !prompt.read(job, large ? 2048 : 1024)) { status=6; break; }
         } else {
             job.speaker = speakers[voice];
         }

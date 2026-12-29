@@ -26,12 +26,13 @@ import java.util.Locale
 @Composable
 fun ProfileSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, models: () -> Unit, create: () -> Unit) {
     var removal by remember { mutableStateOf<Profile?>(null) }
-    val ready = model in studio.inventory.installed
+    val ready = studio.ready(model)
     val profiles = studio.profilesFor(model)
     Sheet("个人音色 · ${model.group.title}", dismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("个人音色只保存在本机。0.6B 和 1.7B 需分别创建，可使用同一段已获授权的录音。",
+            Text(if (studio.usePc) "使用手机音色时，将发送音色特征和原文到配对电脑。PC 共享音色仅可选用。"
+                else "个人音色只保存在本机。0.6B 和 1.7B 需分别创建，可使用同一段已获授权的录音。",
                 color = Muted, fontSize = 14.sp)
             Button({
                 if (ready) {
@@ -45,7 +46,7 @@ fun ProfileSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, mod
             }
             if (studio.voiceStatus.isNotBlank()) Text(studio.voiceStatus, color = Deep, fontSize = 14.sp)
             if (profiles.isEmpty()) {
-                Text("还没有个人音色。准备一段 3–30 秒的清晰人声，即可离线创建。",
+                Text("还没有个人音色。准备一段 3–30 秒的清晰人声，即可创建。",
                     Modifier.fillMaxWidth().background(Base, Small).padding(16.dp),
                     fontSize = 15.sp, lineHeight = 22.sp, color = Muted)
             }
@@ -56,7 +57,8 @@ fun ProfileSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, mod
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(voice.name, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(if (voice.transcribed) "含录音原文" else "仅音色特征", color = Muted, fontSize = 13.sp)
+                        Text(if (studio.onComputer(voice.id)) "来自配对电脑" else if (voice.transcribed) "含录音原文"
+                            else "仅音色特征", color = Muted, fontSize = 13.sp)
                     }
                     if (ready) {
                         TextButton({
@@ -64,7 +66,9 @@ fun ProfileSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, mod
                             dismiss()
                         }) { Text(if (selected) "已选用" else "选用") }
                     }
-                    IconButton({ removal = voice }) { Glyph(Symbol.TRASH, "删除音色 ${voice.name}", color = Muted) }
+                    if (!studio.onComputer(voice.id)) {
+                        IconButton({ removal = voice }) { Glyph(Symbol.TRASH, "删除音色 ${voice.name}", color = Muted) }
+                    }
                 }
             }
         }
@@ -157,7 +161,8 @@ fun CreateSheet(studio: StudioViewModel, model: Model, dismiss: () -> Unit, done
                 Text("我确认这是本人的声音或已获得克隆授权", Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp),
                     fontSize = 14.sp, lineHeight = 20.sp)
             }
-            Text("仅在手机上处理。保存音色特征和所填原文，应用不保留原始录音。", fontSize = 13.sp, color = Muted)
+            Text(if (studio.usePc) "录音将加密发送至 ${studio.pcAddress} 提取音色，特征和原文保存在手机。电脑不保存录音。"
+                else "仅在手机上处理。保存音色特征和所填原文，应用不保留原始录音。", fontSize = 13.sp, color = Muted)
             Button({
                 studio.stopReference()
                 studio.createVoice(model, name, words, consent)

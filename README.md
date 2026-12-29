@@ -1,6 +1,6 @@
 # VideoVoice 视频配音助手
 
-在 Windows x64 上把文案转成视频旁白。VideoVoice 支持 Kokoro、MeloTTS 和 Qwen3-TTS 0.6B，可逐句选择音色、批量配音，并导出 WAV、MP3 和 SRT 字幕。安装模型后可以离线配音。
+在 Windows x64 上把文案转成视频旁白。VideoVoice 支持 Kokoro、MeloTTS 和 Qwen3-TTS 0.6B / 1.7B，可逐句选择音色、批量配音，并导出 WAV、MP3 和 SRT 字幕。安装模型后可以离线配音。
 
 ## 下载与启动
 
@@ -8,7 +8,20 @@
 2. 解压到可写目录，双击 `VideoVoice.exe`。首次启动按需下载模型，也可以从本地导入。详见 [使用说明](使用说明.txt)。
 3. 写入文案、选择音色并生成配音。使用千问时可通过“一键测速”选择 CPU 或 Vulkan，也可用本人或已获授权的录音创建个人音色。
 
-软件默认通过本仓库的 [签名清单](https://github.com/ZhiBai6/VideoVoice/releases/latest/download/VideoVoice.json) 每天检查更新。新版本经用户点击“一键更新”后下载。配音文本、草稿、录音和个人音色留在本机。软件检查和模型检查可分别关闭。
+软件默认通过本仓库的 [签名清单](https://github.com/ZhiBai6/VideoVoice/releases/latest/download/VideoVoice.json) 每天检查更新。新版本经用户点击“一键更新”后下载。软件检查和模型检查可分别关闭。
+
+## 局域网配音
+
+[Windows 1.1.0](https://github.com/ZhiBai6/VideoVoice/releases/tag/v1.1.0) 与 [Android 1.2.0](https://github.com/ZhiBai6/VideoVoice/releases/tag/android-v1.2.0) 支持配对。在电脑安装所需模型后，手机可以直接使用电脑的算力，不需要下载模型。电脑和手机仍可各自离线使用。详见[安卓安装和使用说明](android/README.md)。
+
+1. 电脑打开 VideoVoice，在主窗口点「局域网」。选手机能访问的 IPv4 地址和千问计算设备，点「开启连接」。默认不共享个人音色。需要时在开启前勾选共享，手机只能选用，无法下载电脑音色包。
+2. 手机在「计算设备」中点「PC 计算」。扫码配对，或「查找电脑」后输入电脑显示的 8 位校验码、6 位配对码。也可手填地址。配对码三分钟内可用一次。关闭配对窗口后，已配对的手机可继续使用。
+3. 手机选择电脑上的「千问 1.7B · 预设音色」或「千问 1.7B · 音色克隆」。克隆需使用对应大小的个人音色。创建音色时仅使用本人或已获授权的录音。
+4. 点「生成配音」。电脑按句返回语音，手机自动拼接并将 WAV 和 SRT 存入「作品」，导出 MP3 时在手机编码。断网后仍能播放、导出已完成的作品。点「本机」即可切回手机已安装的模型。
+
+局域网功能在桌面程序内运行，每次启动默认关闭。仅在可信网络使用。TCP 42861 用于 TLS 配对和计算，UDP 42861 用于手动查找。若有防火墙提示，仅允许专用网络。访客 Wi-Fi 或设备隔离可能阻止互访。无需公网端口映射。
+
+PC 计算时，文案和必要的音色特征、原文或新录音会发到已配对的电脑。电脑端使用单独的推理实例，不写入桌面历史或片段缓存。可同时配对多台手机，同一时间仅处理一条计算请求。取消或连接中断时不保存未完成的作品，恢复连接后可从草稿重新生成。关闭连接或退出电脑版会撤销全部配对。
 
 ## 本体版与分发助手
 
@@ -45,7 +58,7 @@ git push origin v1.0.1
 
 推送版本标签将触发正式发布。工作流只在云端检出的副本中按标签写入版本号，无需手改 `src/app_version.py`。使用 `v主版本.次版本.修订号`，每段最多五位，不带前导零或预发布后缀。不要重复使用旧标签。
 
-1. 构建任务在 Windows x64 上打包主程序，重新编译更新器和发布助手，运行测试和打包后的启动自检。为减小增量包，复用经 SHA-256 校验的 v1.0.0 中的 FFmpeg、千问 CPU 和 Vulkan 程序。请保留该版的完整本体附件。修改 `tools/qwen_worker.cpp` 时须同步重建后端、更新 `tools/ci_release.py` 中的固定来源与摘要，检查未通过时将停止构建。
+1. 构建任务在 Windows x64 上打包主程序，重新编译更新器和发布助手，运行测试和打包后的启动自检。复用经 SHA-256 校验的 v1.0.0 中的 FFmpeg，请保留该版的完整本体附件。千问 CPU 和 Vulkan 后端由当前版本的 `tools/qwen_worker.cpp` 与校验过的 qwentts.cpp、ggml 源码编译。两个平台共用 `android/prepare.py` 中固定的上游版本和摘要。1.0.0 后端不能用于 1.7B。
 2. 签名任务在独立运行器上核验上一个正式版的签名清单，用受限环境 `videovoice-release` 中的 `VIDEOVOICE_SIGNING_KEY` 生成增量包和 RSA/SHA-256 签名清单。只有签名步骤接收密钥。该签名由 VideoVoice 客户端验证，Windows Authenticode 代码签名需另行配置。
 3. 发布任务创建草稿，检查完整本体、上一版到新版的增量包、`VideoVoice.json` 和 `SHA256SUMS.txt` 四个附件。远端摘要、标签提交和上个版本均与预期一致后，再将草稿发布为最新正式版。客户端从固定地址获取更新，跳版本时可下载完整本体。
 
@@ -88,6 +101,7 @@ Start-Process -FilePath .\VideoVoice.exe -ArgumentList '--self-test','--updates-
 ## 项目结构
 
 - `src/app.py` 管理主窗口、任务、试听、批量配音和导出。
+- `src/lan_dialog.py` 和 `src/lan.py` 提供局域网开关、手机配对和独立的手机配音任务。
 - `src/engine.py` 负责 TXT / SRT 解析、句子修订、音频拼接、字幕计时和 SQLite。
 - `src/engines.py` 隔离三个引擎，管理音色映射、Qwen CPU 和 Vulkan 子进程以及 FFmpeg 采样率转换。
 - `src/benchmark.py` 负责千问的同文测速、音频校验和设备选择。
@@ -108,7 +122,7 @@ Start-Process -FilePath .\VideoVoice.exe -ArgumentList '--self-test','--updates-
 .build\venv\Scripts\python.exe -m pytest --cov=src --cov-report=term-missing
 ```
 
-重建应用前先退出 VideoVoice。构建会更新根目录的 exe 和 runtime。
+重建应用前先退出 VideoVoice。默认构建会更新根目录的 exe 和 runtime。如需保留旧安装，先用 `tools/link_qwen.ps1 -Destination <新目录>\backends` 构建后端，再用 `tools/build.py --output <新目录>` 在单独目录打包。
 
 ```powershell
 .build\venv\Scripts\python.exe tools\build.py

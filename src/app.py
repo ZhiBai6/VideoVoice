@@ -24,7 +24,7 @@ from app_version import VERSION
 from program_ui import ProgramDialog, ProgramMonitor
 from program_update import previous_result
 from dialogs import LineDialog, ExportDialog, HistoryDialog, SpeedDialog, item, table_widget
-from engines import ENGINES, QWEN, label_for, engine_for
+from engines import ENGINES, QWEN, QWEN17, QWENS, label_for, engine_for
 from engines import KOKORO, MELO
 from engine import (Renderer, Line, Settings, Store, Take, Cancelled, export_files, split_text,
                     fields, from_fields, revise, clock, read_script, available_base)
@@ -36,11 +36,12 @@ EXAMPLE = ('清晨六点，第一班渡轮划开了江面的薄雾。\n'
            '沿着石阶往上走，街角的早餐店刚刚开门。\n'
            '今天，我们就从一碗热气腾腾的小面开始，去认识这座城市。')
 PREVIEW = '清晨，第一缕阳光照进了安静的小巷。'
-ENGINE_MODELS={KOKORO:'kokoro',MELO:'melo',QWEN:'qwen'}
+ENGINE_MODELS={KOKORO:'kokoro',MELO:'melo',QWEN:'qwen',QWEN17:'qwen17'}
+CLONE_MODELS={QWEN:'clone',QWEN17:'clone17'}
 
 
 def voice_model(sid):
-    return 'clone' if is_personal(sid) else ENGINE_MODELS[engine_for(sid)]
+    return (CLONE_MODELS if is_personal(sid) else ENGINE_MODELS)[engine_for(sid)]
 
 
 def configure(app):
@@ -89,6 +90,7 @@ class Studio(QMainWindow):
         self.data = data or root / 'data'
         self.db = Store(self.data)
         self.library = VoiceLibrary(self.db)
+        self.lan = None
         self.voice_dialog = None
         self.manage_models = manage_models
         self.model_dialog = None
@@ -164,7 +166,7 @@ class Studio(QMainWindow):
             self.engine_combo.setFixedWidth(124 if compact else 145)
             self.device_combo.setFixedWidth(85 if compact else 99)
             self.folder_btn.setText(' 目录' if self.width()<975 else ' 导出目录')
-            self.badge.setVisible(self.width()>=1210)
+            self.badge.setVisible(self.width()>=1270)
             self.engine_label.setVisible(self.width()>=1105)
             self.update_software_notice()
             pad = 8 if self.height()<664 else 18
@@ -193,7 +195,7 @@ class Studio(QMainWindow):
         self.engine_combo.setFixedSize(145,36)
         self.engine_combo.addItems(ENGINES)
         descriptions = ('中文男女声 100 种，适合日常配音。','中英文混读，单一女声，适合批量口播。',
-                        '千问 0.6B，9 种音色，可选 CPU 或 Vulkan。')
+                        '千问 0.6B，9 种音色，可选 CPU 或 Vulkan。','千问 1.7B，支持 9 种音色与个人音色克隆。')
         for i,tip in enumerate(descriptions):
             self.engine_combo.setItemData(i,tip,Qt.ItemDataRole.ToolTipRole)
         self.engine_combo.currentTextChanged.connect(self.switch_engine)
@@ -216,6 +218,9 @@ class Studio(QMainWindow):
         local.setFixedHeight(27)
         local.setToolTip('Kokoro / MeloTTS / Qwen3-TTS  ·  24 kHz  ·  本地生成')
         line.addWidget(local)
+        self.lan_btn=button('局域网',tag='soft',fn=self.open_lan,hint='局域网配音 · 连接手机')
+        self.lan_btn.setAccessibleName('局域网配音')
+        line.addWidget(self.lan_btn)
         self.software_btn = button('软件更新','reset','ghost',self.open_software)
         line.addWidget(self.software_btn)
         line.addSpacing(8)
@@ -359,8 +364,8 @@ class Studio(QMainWindow):
         return card
 
     def uses_qwen(self):
-        return (engine_for(self.voice_panel.sid)==QWEN or
-                any(line.sid is not None and engine_for(line.sid)==QWEN for line in self.lines))
+        return (engine_for(self.voice_panel.sid) in QWENS or
+                any(line.sid is not None and engine_for(line.sid) in QWENS for line in self.lines))
 
     def sync_device(self):
         qwen = self.uses_qwen()
@@ -385,11 +390,12 @@ class Studio(QMainWindow):
         if not ready:
             self.status.setText('请点击右侧「模型」安装配音模型。')
         elif current not in ready and not self.take:
-            pick=next((k for k,v in ENGINE_MODELS.items() if v in ready),QWEN)
+            pick=next((k for k,v in ENGINE_MODELS.items() if v in ready),QWEN17 if 'clone17' in ready else QWEN)
             self.engine_combo.setCurrentText(pick)
-            if pick==QWEN and 'qwen' not in ready:
-                if self.library.voices:
-                    self.voice_panel.select(next(iter(self.library.voices)))
+            if pick in QWENS and ENGINE_MODELS[pick] not in ready:
+                matching=[s for s in self.library.voices if engine_for(s)==pick]
+                if matching:
+                    self.voice_panel.select(matching[0])
                 else:
                     self.voice_panel.filter(3)
                     self.status.setText('已安装克隆模型，点击「音色库」创建或导入个人音色。')
@@ -423,7 +429,20 @@ class Studio(QMainWindow):
         button.setToolTip(f'有 {count} 组模型更新，点击查看' if count else '安装、检查更新和回退本机模型')
         button.setStyleSheet('padding:4px 3px;'+('background:#DCF5E9;color:#076B58;' if count else ''))
 
+    def open_lan(self):
+        from lan_dialog import LanDialog
+        dialog=LanDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def stop_lan(self):
+        if self.lan:
+            self.lan.close()
+            self.lan=None
+            self.lan_btn.setText('局域网')
+
     def release_models(self):
+        self.stop_lan()
         self.renderer.close()
         self.renderer.bank.kokoro.engine=None
         self.renderer.bank.melo=None
@@ -455,17 +474,18 @@ class Studio(QMainWindow):
             return
         if self.manage_models:
             needed=ENGINE_MODELS[key]
-            if key==QWEN and 'clone' in available(self.root):
-                needed='clone'
+            if key in QWENS and CLONE_MODELS[key] in available(self.root):
+                needed=CLONE_MODELS[key]
             if not self.ensure_models([needed]):
                 self.engine_combo.blockSignals(True)
                 self.engine_combo.setCurrentText(engine_for(self.voice_panel.sid))
                 self.engine_combo.blockSignals(False)
                 return
         self.voice_panel.switch(key)
-        if self.manage_models and key==QWEN and 'qwen' not in available(self.root):
-            if self.library.voices and not is_personal(self.voice_panel.sid):
-                self.voice_panel.select(next(iter(self.library.voices)))
+        if self.manage_models and key in QWENS and ENGINE_MODELS[key] not in available(self.root):
+            matching=[s for s in self.library.voices if engine_for(s)==key]
+            if matching and not is_personal(self.voice_panel.sid):
+                self.voice_panel.select(matching[0])
             self.voice_panel.filter(3)
         if not self.uses_qwen():
             self.renderer.close()
@@ -851,7 +871,7 @@ class Studio(QMainWindow):
         self.db.save('favorites',panel.favorites)
         if dlg.selected_sid in voices:
             self.engine_combo.blockSignals(True)
-            self.engine_combo.setCurrentText(QWEN)
+            self.engine_combo.setCurrentText(engine_for(dlg.selected_sid))
             self.engine_combo.blockSignals(False)
             panel.select(dlg.selected_sid)
         panel.refresh()
@@ -1001,6 +1021,7 @@ class Studio(QMainWindow):
             return
         self.draft_timer.stop()
         self.save_draft()
+        self.stop_lan()
         self.unload()
         self.renderer.close()
         self.db.close()
@@ -1037,10 +1058,14 @@ def main():
         try:
             from tempfile import TemporaryDirectory
             import sherpa_onnx, lameenc
+            from lan import identity
+            import segno
             if sys.argv[1:]!=['--check-upgrade',VERSION] or (ROOT/'backends'/'version.txt').read_text().strip()!=VERSION:
                 return 3
             app=QApplication(sys.argv)
             configure(app)
+            # Exercise packaged QR and TLS dependencies without opening a listener.
+            segno.make(identity()[1])
             with TemporaryDirectory() as folder:
                 probe=Studio(Path(folder))
                 probe.close()

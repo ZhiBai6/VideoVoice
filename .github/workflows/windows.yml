@@ -26,7 +26,7 @@ jobs:
     name: Build and test Windows x64
     if: ${{ !github.event.deleted }}
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
@@ -37,13 +37,32 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
-      - name: Restore verified native backends and set the tag version
+      - name: Verify FFmpeg and Qwen sources and set the tag version
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'native-v1.0.0.zip'
           curl.exe --fail --silent --show-error --location --proto '=https' --retry 3 --output $archive 'https://github.com/ZhiBai6/VideoVoice/releases/download/v1.0.0/VideoVoice-1.0.0-win-x64.zip'
           if ($LASTEXITCODE) { throw 'Native backend download failed' }
           python -I tools/ci_release.py prepare $archive
+      - name: Build CPU and Vulkan workers with both Qwen sizes
+        shell: pwsh
+        run: |
+          & 'C:\msys64\usr\bin\bash.exe' -lc 'pacman -Sy --needed --noconfirm mingw-w64-x86_64-{gcc,cmake,ninja,shaderc,vulkan-headers,vulkan-loader,spirv-headers}'
+          if ($LASTEXITCODE) { throw 'Native toolchain unavailable' }
+          $prefix='C:/msys64/mingw64'
+          $env:PATH="$prefix/bin;$env:PATH"
+          $loader="$prefix/lib/libvulkan-1.dll.a"
+          foreach ($kind in 'cpu','gpu') {
+            $flags = @('-DGGML_VULKAN=OFF')
+            if ($kind -eq 'gpu') {
+              $flags = @('-DGGML_VULKAN=ON',"-DVulkan_LIBRARY=$loader","-DCMAKE_PREFIX_PATH=$prefix")
+            }
+            cmake -S .build/qwen/upstream -B ".build/qwen/$kind" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DQWEN_SHARED=OFF @flags
+            if ($LASTEXITCODE) { throw "Configure failed for $kind" }
+            cmake --build ".build/qwen/$kind" --target qwen-core --parallel 4
+            if ($LASTEXITCODE) { throw "Build failed for $kind" }
+          }
+          ./tools/link_qwen.ps1 -VulkanLibrary $loader -KeepFFmpeg
       - name: Install Windows dependencies
         run: 'python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements-dev.txt'
       - name: Compile main executable, updater and publisher

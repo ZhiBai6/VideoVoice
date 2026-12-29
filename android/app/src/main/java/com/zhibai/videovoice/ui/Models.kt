@@ -32,6 +32,7 @@ fun ModelControl(studio: StudioViewModel, manage: () -> Unit, voice: () -> Unit,
                 Text("选择模型", color = Paper, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                 Spacer(Modifier.height(5.dp))
                 val tip = when {
+                    studio.usePc -> "从已配对电脑选择模型，无需下载"
                     original != null -> "${original.title} 未安装，可重新选择"
                     studio.inventory.installed.isEmpty() -> "下载或本地导入后，即可离线配音"
                     else -> "已安装 ${studio.inventory.installed.size} 个模型，点此选用"
@@ -47,7 +48,7 @@ fun ModelControl(studio: StudioViewModel, manage: () -> Unit, voice: () -> Unit,
             Row(Modifier.fillMaxWidth().clip(Section).clickable(role = Role.Button, onClick = manage)
                 .heightIn(min = 49.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(model.title, modifier = Modifier.weight(1f), color = Deep, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("模型管理", fontSize = 14.sp, color = Sea)
+                Text(if (studio.usePc) "电脑模型" else "模型管理", fontSize = 14.sp, color = Sea)
                 Glyph(Symbol.NEXT, size = 17.dp, color = Sea)
             }
             val id = studio.script.settings.selected

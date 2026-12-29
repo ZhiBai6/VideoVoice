@@ -4,7 +4,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.zhibai.videovoice.domain.Model
+import com.zhibai.videovoice.network.Pairing
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +85,37 @@ class StudioUiTest {
         }
         ui.onNodeWithContentDescription("关闭").performClick()
         ui.runOnIdle { org.junit.Assert.assertEquals(before, vm.inventory) }
+    }
+
+    // Use a disposable emulator with a fresh desktop pairing code.
+    @Test fun manualPairAndSwitchBackToLocal() {
+        val arg = InstrumentationRegistry.getArguments().getString("vvLan")
+        assumeTrue(arg != null)
+        val info = Pairing.scan(requireNotNull(arg))
+        val vm = studio()
+        val before = vm.inventory
+        ui.onNodeWithTag("editor").performTextReplacement("你好，欢迎使用。")
+        tap("PC 计算")
+        await("扫码配对")
+        fun field(label: String, value: String) {
+            ui.onNode(hasSetTextAction() and hasText(label)).performTextReplacement(value)
+        }
+        field("电脑 IP 地址", info.host)
+        field("8 位校验码", info.pin.take(8))
+        field("6 位配对码", info.code)
+        ui.onNodeWithText("配对并使用电脑").performScrollTo().performClick()
+        await(Model.QWEN17.title)
+        ui.onNodeWithText(Model.QWEN17.title).performScrollTo().performClick()
+        ui.runOnIdle { check(vm.usePc && vm.selectedModel == Model.QWEN17) }
+        tap("生成配音")
+        await("导出作品")
+        ui.onNodeWithText("本机").performScrollTo().performClick()
+        ui.runOnIdle {
+            check(!vm.usePc && before == vm.inventory)
+            check(vm.history.first().script.text == "你好，欢迎使用。")
+            vm.disconnectPc()
+        }
+        ui.onNodeWithText("导出作品").assertExists()
     }
 
     @Test fun mixVoicesSaveThenRestore() {

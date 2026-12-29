@@ -77,7 +77,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL VV(extract)(JNIEnv* env, jobject, jlong 
         for (float f : pcm) if (!std::isfinite(f) || std::abs(f) > 1.1f) return nullptr;
         Reference reference;
         auto& ref = reference.value;
-        if (qt_extract_voice_ref(reinterpret_cast<qt_context*>(handle), pcm.data(), n, &ref) != QT_STATUS_OK ||
+        if (qt_extract_voice_ref(reinterpret_cast<qt_context*>(handle), pcm.data(), n, &ref, transcribed) != QT_STATUS_OK ||
             !ref.ref_spk_emb || ref.ref_spk_dim != dim) return nullptr;
         if (transcribed && (ref.ref_T < 1 || ref.ref_T > framesMax || ref.num_codebooks != books || !ref.ref_codes))
             return nullptr;
@@ -91,7 +91,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL VV(extract)(JNIEnv* env, jobject, jlong 
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL VV(speak)(JNIEnv* env, jobject, jlong handle,
-        jbyteArray prompt, jint speaker, jint limit, jbyteArray features, jbyteArray transcript, jint dim) {
+        jbyteArray prompt, jint speaker, jint limit, jbyteArray features, jbyteArray transcript, jint dim, jlong seed) {
     try {
         uint64_t token = cancellation.load();
         const auto text = utf8(env, prompt);
@@ -100,6 +100,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL VV(speak)(JNIEnv* env, jobject, jlong h
         qt_tts_default_params(&job);
         job.text = text.c_str();
         job.lang = "Chinese";
+        if (seed >= 0) job.seed = seed;
         job.max_new_tokens = limit;
         job.cancel = stopped;
         job.cancel_user_data = &token;

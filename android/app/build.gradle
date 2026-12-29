@@ -14,8 +14,8 @@ android {
         applicationId 'com.zhibai.videovoice'
         minSdk 26
         targetSdk 36
-        versionCode 4
-        versionName '1.1.2'
+        versionCode 6
+        versionName '1.2.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
     }
@@ -47,9 +47,11 @@ def verifySpeechEngine = tasks.register('verifySpeechEngine') {
                         '633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96') {
             throw new GradleException("Missing or invalid Android engine. Run python prepare.py in android/ first.")
         }
+        def sources = rootProject.fileTree('native') { include '**/*.cpp', '**/*.h', '**/CMakeLists.txt' }
+        def modified = (sources.files + rootProject.file('prepare.py')).collect { it.lastModified() }.max()
         ['arm64-v8a', 'x86_64'].each { arch ->
             def engine = rootProject.file(".local/jniLibs/${arch}/libvideovoice_qwen.so")
-            if (!engine.isFile() || engine.lastModified() < rootProject.file('native/bridge.cpp').lastModified()) {
+            if (!engine.isFile() || engine.lastModified() < modified) {
                 throw new GradleException("Missing or stale Qwen Android engine for $arch. Run python prepare.py first.")
             }
         }
@@ -89,6 +91,8 @@ dependencies {
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.1'
     implementation 'androidx.core:core-ktx:1.16.0'
+    implementation('com.journeyapps:zxing-android-embedded:4.3.0') { transitive = false }
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'de.sciss:jump3r:1.0.5'
     implementation 'org.apache.commons:commons-compress:1.28.0'
     testImplementation 'junit:junit:4.13.2'

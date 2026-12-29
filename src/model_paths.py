@@ -8,7 +8,8 @@ from uuid import uuid4
 MODEL='kokoro-multi-lang-v1_1'
 MELO_DIR='vits-melo-tts-zh_en'
 QWEN_DIR='qwen3-tts-0.6b'
-FOLDERS={'melo':MELO_DIR,'kokoro':MODEL,'qwen':QWEN_DIR}
+QWEN17_DIR='qwen3-tts-1.7b'
+FOLDERS={'melo':MELO_DIR,'kokoro':MODEL,'qwen':QWEN_DIR,'qwen17':QWEN17_DIR}
 GROUP={v:k for k,v in FOLDERS.items()}
 ORIGINAL='original'
 

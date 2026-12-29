@@ -17,6 +17,9 @@ import com.zhibai.videovoice.domain.*
 import com.zhibai.videovoice.models.*
 import com.zhibai.videovoice.network.DownloadRoute
 import com.zhibai.videovoice.network.Progress
+import com.zhibai.videovoice.network.LanClient
+import com.zhibai.videovoice.network.Pairing
+import com.zhibai.videovoice.network.PcCatalog
 import com.zhibai.videovoice.updates.*
 import com.zhibai.videovoice.storage.Format
 import com.zhibai.videovoice.storage.Profiles
@@ -63,9 +66,20 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var modelStatus by mutableStateOf("")
         private set
-    val selectedModel get() = script.settings.model?.takeIf { it in inventory.installed }
-    var profiles by mutableStateOf<List<Profile>>(emptyList())
+    private var pc: LanClient? = null
+    private var pairing: LanClient? = null
+    internal var pcCatalog by mutableStateOf<PcCatalog?>(null)
         private set
+    var usePc by mutableStateOf(false)
+        private set
+    var pcStatus by mutableStateOf("")
+        private set
+    val pcAddress get() = pc?.address
+    fun ready(model: Model) = if (usePc) pcCatalog?.models?.contains(model) == true else model in inventory.installed
+    val selectedModel get() = script.settings.model?.takeIf(::ready)
+    private var localProfiles by mutableStateOf<List<Profile>>(emptyList())
+    val profiles get() = if (usePc) localProfiles + pcCatalog?.profiles.orEmpty().values.map { it.second } else localProfiles
+    fun onComputer(id: Int) = pcCatalog?.profiles?.containsKey(id) == true
     fun profilesFor(model: Model) = profiles.filter { it.model == model }
     var reference by mutableStateOf<FloatArray?>(null)
         private set
@@ -104,7 +118,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
                 library.open()
             }
             script = draft
-            profiles = withContext(worker) { voices.list() }
+            localProfiles = withContext(worker) { voices.list() }
             history = takes
             select(takes.firstOrNull { it.script == draft })
             loaded = true
@@ -143,6 +157,8 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
         if (work?.cancellable == true) {
             work = Work("正在取消，请稍候")
             task?.cancel()
+            pairing?.cancel()
+            pc?.cancel()
             engine.cancel()
         }
     }
@@ -198,10 +214,58 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
     fun changeSettings(settings: Settings) = edit(script.copy(settings = settings))
 
     fun chooseModel(model: Model) {
-        if (model !in inventory.installed || work != null) return
+        if (!ready(model) || work != null) return
         changeSettings(script.settings.copy(model = model))
         scheduleSave(0)
         modelStatus = ""
+    }
+
+    fun computeOnPc(enabled: Boolean) {
+        if (work != null || (enabled && pc == null)) return
+        usePc = enabled
+        preview = null
+        player.clear()
+        current?.let { player.load(it.file(Format.WAV), false) }
+        if (enabled) executor.execute { engine.close() }
+    }
+
+    internal fun pairPc(info: Pairing) = pcAction("正在与电脑配对") {
+        val client = LanClient(info.host, info.pin)
+        pairing = client
+        val catalog = withContext(Dispatchers.IO) { client.pair(info.code) }
+        pc = client
+        pcCatalog = catalog
+        usePc = true
+        withContext(worker) { engine.close() }
+    }
+
+    fun refreshPc() = pcAction("正在读取电脑模型") {
+        val client = checkNotNull(pc)
+        pcCatalog = withContext(Dispatchers.IO) { client.refresh() }
+    }
+
+    private fun pcAction(title: String, action: suspend () -> Unit) = runTask(Work(title, cancellable = true)) {
+        pcStatus = ""
+        try {
+            action()
+            pcStatus = if (pcCatalog?.models.isNullOrEmpty()) "电脑上尚无模型，请安装后刷新。" else "已读取电脑模型和共享音色。"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            pcStatus = e.message?.takeIf { it.any { c -> c in '一'..'鿿' } } ?: "无法连接电脑，请重新配对。"
+        } finally {
+            pairing = null
+        }
+    }
+
+    fun disconnectPc() {
+        if (work != null) return
+        val old = pc
+        usePc = false
+        pcCatalog = null
+        pc = null
+        pcStatus = ""
+        if (old != null) viewModelScope.launch(Dispatchers.IO) { old.leave() }
     }
 
     fun chooseRoute(value: DownloadRoute) {
@@ -461,18 +525,24 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             require(authorized) { "请确认已获得录音使用授权。" }
             val pcm = checkNotNull(reference) { "请先录音或导入录音。" }
             require(model.isClone)
-            val release = checkNotNull(inventory.installed[model]) { "请先安装${model.title}模型。" }
+            check(ready(model)) { "请先安装${model.title}模型。" }
+            val remote = if (usePc) checkNotNull(pc) else null
             val words = transcript.trim()
             require(words.isBlank() || (words.length <= MAX_TRANSCRIPT && canSpeak(words))) { "请检查录音原文。" }
             require(profilesFor(model).none { it.name == name.trim() }) { "已有同名音色，请换一个名字。" }
             val features = withContext(worker) {
-                engine.prepare(model, library.filesFor(release))
-                ensureActive()
-                engine.extract(pcm, words.isNotEmpty())
+                if (remote != null) {
+                    val job = coroutineContext.job
+                    remote.extract(model, pcm, words.isNotEmpty()) { job.ensureActive() }
+                } else {
+                    engine.prepare(model, library.filesFor(inventory.installed.getValue(model)))
+                    ensureActive()
+                    engine.extract(pcm, words.isNotEmpty())
+                }
             }
             work = Work("正在保存个人音色")
             val profile = withContext(worker) { voices.save(name, words, features, model) }
-            profiles = listOf(profile) + profiles
+            localProfiles = listOf(profile) + localProfiles
             script = script.copy(settings = script.settings.copy(model = model).choose(profile.id))
             select(null)
             scheduleSave(0)
@@ -485,7 +555,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             engine.close()
             voices.remove(profile)
         }
-        profiles = profiles - profile
+        localProfiles = localProfiles - profile
         voiceStatus = "该音色已删除，已生成的作品仍可播放。"
     }
 
@@ -509,15 +579,16 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     fun generate(sample: Line? = null) {
         val project = if (sample == null) script else script.copy(lines = listOf(sample))
-        val release = inventory.installed[project.settings.model]
-        if (release == null) {
-            notifyUser("请先安装并选择模型。")
+        val model = selectedModel
+        val remote = if (usePc) checkNotNull(pc) else null
+        if (model == null) {
+            notifyUser(if (usePc) "请先选择电脑模型。" else "请先安装并选择模型。")
             return
         }
-        if (release.model.isClone) {
-            val available = profilesFor(release.model).map { it.id }.toSet()
+        if (model.isClone) {
+            val available = profilesFor(model).map { it.id }.toSet()
             val missing = project.lines.indexOfFirst { line ->
-                (line.assigned(release.model) ?: project.settings.selected) !in available
+                (line.assigned(model) ?: project.settings.selected) !in available
             }
             if (missing >= 0) {
                 notifyUser("请为第 ${missing + 1} 句重新选择个人音色。")
@@ -529,18 +600,20 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
             notifyUser("请先输入一段中英文文案。")
             return
         }
-        runTask(Work("正在准备离线音色", cancellable = true)) {
+        runTask(Work(if (remote == null) "正在准备离线音色" else "正在连接电脑", cancellable = true)) {
             player.clear()
             preview = null
             try {
                 val take = withContext(worker) {
                     val job = coroutineContext.job
-                    engine.prepare(release.model, library.filesFor(release))
+                    val speech = if (remote != null) remote.speech(model, voices::load) { job.ensureActive() }
+                    else engine.apply { prepare(model, library.filesFor(inventory.installed.getValue(model))) }
                     job.ensureActive()
-                    store.generate(project, engine, previewOnly, { job.ensureActive() }) { index, total ->
+                    store.generate(project, speech, previewOnly, { job.ensureActive() }) { index, total ->
                         viewModelScope.launch {
                             if (job.isActive) {
-                                val message = if (previewOnly) "正在生成试听" else "正在配音  ${index + 1} / $total"
+                                val message = if (remote != null) "电脑配音 · 自动接收  ${index + 1} / $total"
+                                    else if (previewOnly) "正在生成试听" else "正在配音  ${index + 1} / $total"
                                 work = Work(message, index.toFloat() / total, true)
                             }
                         }
@@ -549,6 +622,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
                 if (previewOnly) preview = take else {
                     current = take
                     history = listOf(take) + history
+                    if (remote != null) notifyUser("配音和字幕已自动保存到手机作品。")
                     scheduleSave(0)
                 }
                 player.load(take.file(Format.WAV), autoplay = visible)
@@ -595,6 +669,9 @@ class StudioViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         player.clear()
+        pairing?.cancel()
+        pc?.cancel()
+        pc?.let { client -> executor.execute { client.leave() } }
         engine.cancel()
         reference = null
         val snapshot = script

@@ -24,6 +24,26 @@ class QwenNativeTest {
 
     @Test fun customAndBase17UseOnlyASyntheticReference() = synthesizeAndClone(Model.QWEN17, Model.CLONE17)
 
+    @Test fun growing17ContextKeepsTheSameSamplesAndCanReuseTheCache() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val library = ModelLibrary(File(context.noBackupFilesDir, "models"))
+        val installed = library.inventory().installed
+        assumeTrue(Model.QWEN17 in installed)
+        val files = library.filesFor(installed.getValue(Model.QWEN17))
+        val handle = QwenNative.open(files.model.path.toByteArray(), checkNotNull(files.codec).path.toByteArray())
+        assertNotEquals(0L, handle)
+        try {
+            // Same prompt and seed. Raising only the budget forces a new KV buffer
+            // and invalidates the old graph without changing the sentence.
+            fun render(limit: Int) = checkNotNull(QwenNative.speak(handle, "你好，世界。".toByteArray(),
+                0, limit, null, null, 0, seed = 42))
+            val short = render(110)
+            assertTrue(short.isNotEmpty())
+            assertArrayEquals(short, render(428), 0f)
+            assertArrayEquals(short, render(110), 0f)
+        } finally { QwenNative.release(handle) }
+    }
+
     private fun synthesizeAndClone(custom: Model, clone: Model) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val library = ModelLibrary(File(context.noBackupFilesDir, "models"))
@@ -42,10 +62,18 @@ class QwenNativeTest {
         assertTrue("Reference length ${sample.size}", sample.size in 3 * RATE..30 * RATE)
         val base = load(clone)
         try {
+            var embedding = byteArrayOf()
             for (transcribed in listOf(false, true)) {
                 val features = checkNotNull(QwenNative.extract(base, sample, transcribed, clone.voiceDim))
                 val extra = features.size - clone.voiceDim * Float.SIZE_BYTES
                 assertTrue(if (transcribed) extra in 64..375 * 64 && extra % 64 == 0 else extra == 0)
+                if (transcribed) {
+                    assertArrayEquals(embedding, features.copyOf(embedding.size))
+                    // A second extraction must work after releasing the encoder.
+                    assertArrayEquals(features, QwenNative.extract(base, sample, true, clone.voiceDim))
+                } else {
+                    embedding = features
+                }
                 val output = checkNotNull(QwenNative.speak(base, "你好，欢迎使用离线配音。".toByteArray(), 0, 130,
                     features, if (transcribed) text else null, clone.voiceDim))
                 assertTrue(output.size in RATE / 2..13 * RATE && output.all { it.isFinite() } &&

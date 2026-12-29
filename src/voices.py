@@ -1,4 +1,4 @@
-"""Local 0.6B Base prompts and portable, data-only VideoVoice packs."""
+"""Local Qwen Base prompts and portable, data-only VideoVoice packs."""
 from __future__ import annotations
 
 import base64
@@ -14,13 +14,14 @@ from tempfile import NamedTemporaryFile
 import numpy as np
 
 FORMAT = 'VideoVoice/Qwen3-TTS-0.6B-Base/1'
+MULTI_FORMAT = 'VideoVoice/Qwen3-TTS-Base/2'
 MAX_PACK = 16 * 1024 * 1024
 MAX_COUNT = 256
 RATE = 24000
 
 
 def is_personal(sid):
-    return isinstance(sid,str) and re.fullmatch(r'vv-[a-f0-9]{64}',sid) is not None
+    return isinstance(sid,str) and re.fullmatch(r'vv(?:17)?-[a-f0-9]{64}',sid) is not None
 
 
 def clean_name(name):
@@ -51,16 +52,20 @@ class Voice:
         if not isinstance(features,bytes) or len(features)<12:
             raise ValueError('缺少可用的音色特征。')
         dim,frames,books=struct.unpack_from('<III',features)
-        if (dim!=1024 or books!=16 or frames>375 or (frames and frames<37)
+        if (dim not in (1024,2048) or books!=16 or frames>375 or (frames and frames<37)
                 or bool(frames)!=bool(transcript) or len(features)!=12+4*(dim+frames*books)):
-            raise ValueError('音色数据与千问 0.6B Base 不匹配。')
+            raise ValueError('音色数据与千问 Base 模型不匹配。')
         embedding=np.frombuffer(features,'<f4',count=dim,offset=12)
         codes=np.frombuffer(features,'<i4',offset=12+4*dim)
         if (not np.isfinite(embedding).all() or not 1e-7<float(np.max(np.abs(embedding)))<=1000
                 or np.any(codes<0) or np.any(codes>=2048)):
             raise ValueError('音色特征无效，请换一段清晰录音。')
         digest=hashlib.sha256(features+b'\0'+transcript.encode('utf8')).hexdigest()
-        return cls('vv-'+digest,name,transcript,features)
+        return cls(('vv17-' if dim==2048 else 'vv-')+digest,name,transcript,features)
+
+    @property
+    def large(self):
+        return self.sid.startswith('vv17-')
 
     def packet(self):
         text=self.transcript.encode('utf8')
@@ -116,22 +121,22 @@ def read_pack(file):
         raise ValueError('音色包超过 16 MB，请分批导出。')
     try:
         pack=json.loads(raw.decode('utf8'))
-        if not isinstance(pack,dict) or pack.get('format')!=FORMAT:
+        if not isinstance(pack,dict) or pack.get('format') not in (FORMAT,MULTI_FORMAT):
             raise ValueError()
         rows=pack['voices']
         if not isinstance(rows,list) or not 1<=len(rows)<=MAX_COUNT:
             raise ValueError()
         voices=[]
         for obj in rows:
-            if not isinstance(obj,dict) or not isinstance(obj['features'],str) or len(obj['features'])>40000:
+            if not isinstance(obj,dict) or not isinstance(obj['features'],str) or len(obj['features'])>44000:
                 raise ValueError()
             voice=Voice.create(obj['name'],obj['transcript'],base64.b64decode(obj['features'],validate=True))
-            if obj['id']!=voice.sid:
+            if obj['id']!=voice.sid or (voice.large and pack['format']==FORMAT):
                 raise ValueError()
             voices.append(voice)
         return voices
     except (KeyError,ValueError,TypeError,RecursionError) as exc:
-        raise ValueError('无法导入。请使用完整的 VideoVoice 0.6B 音色包（.vvpack）。') from exc
+        raise ValueError('无法导入。请使用完整的 VideoVoice 音色包（.vvpack）。') from exc
 
 
 class VoiceLibrary:
@@ -195,7 +200,8 @@ class VoiceLibrary:
         if not 1<=len(ids)<=MAX_COUNT:
             raise ValueError('每个包可导出 1 至 256 个音色。')
         path=Path(path)
-        pack=dict(format=FORMAT,voices=[self.voices[s].as_dict() for s in ids])
+        fmt=MULTI_FORMAT if any(self.voices[s].large for s in ids) else FORMAT
+        pack=dict(format=fmt,voices=[self.voices[s].as_dict() for s in ids])
         tmp=None
         try:
             with NamedTemporaryFile(dir=path.parent,mode='w',encoding='utf8',delete=False) as f:

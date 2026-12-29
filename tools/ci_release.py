@@ -6,8 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
+from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,8 +20,6 @@ REPO = "ZhiBai6/VideoVoice"
 FEED = "VideoVoice.json"
 SUMS = "SHA256SUMS.txt"
 INITIAL_ZIP = "ab9a567172a974f9d388d891f9a12d7b6917d320dc8e11ec53a138920437798e"
-WORKER = "e0f7b98e84ad9177acea241d7c7a9248622e06dd28bb8a2504a6f72cd143f2c6"
-BACKENDS = ("ffmpeg.exe", "qwen-cpu.exe", "qwen-vulkan.exe")
 PART = r"(?:0|[1-9][0-9]{0,4})"
 TAG = re.compile(rf"v({PART}\.{PART}\.{PART})")
 
@@ -60,18 +63,34 @@ def stamp(file, version):
     file.write_text(updated, encoding="utf8", newline="\n")
 
 
+def native_sources(build):
+    # Use the same verified, unmodified sources as Android, without Android's CPU patches.
+    pins = runpy.run_path(str(ROOT / "android/prepare.py"))["NATIVE"]
+    build.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as directory:
+        for name in ("qwentts.cpp", "ggml"):
+            revision, digest = pins[name]
+            url = f"https://codeload.github.com/ServeurpersoCom/{name}/tar.gz/{revision}"
+            package = Path(directory) / (name + ".tar.gz")
+            with urlopen(url, timeout=180) as stream, package.open("xb") as output:
+                shutil.copyfileobj(stream, output)
+            require(sha(package) == digest, f"Unexpected source archive for {name}")
+            with tarfile.open(package) as archive:
+                archive.extractall(directory, members=(m for m in archive if m.isfile()), filter="data")
+            dest = build / "upstream"
+            if name == "ggml":
+                dest = dest / "ggml"
+            (Path(directory) / f"{name}-{revision}").rename(dest)
+
+
 def prepare(archive):
     if os.environ.get("GITHUB_EVENT_NAME") == "push" and os.environ.get("GITHUB_REF_TYPE") == "tag":
         stamp(ROOT / "src/app_version.py", release_version())
     require(sha(archive) == INITIAL_ZIP, "The pinned v1.0.0 backend archive has changed.")
-    source = (ROOT / "tools/qwen_worker.cpp").read_bytes().replace(b"\r\n", b"\n")
-    require(hashlib.sha256(source).hexdigest() == WORKER,
-            "Qwen worker source changed. Rebuild and pin the new native backends first.")
-    with ZipFile(archive) as package:
-        for name in BACKENDS:
-            target = ROOT / "backends" / name
-            with target.open("xb") as output:
-                output.write(package.read("VideoVoice/backends/" + name))
+    # Older workers only accept 0.6B. Rebuild both workers from the checked-out bridge.
+    with ZipFile(archive) as package, (ROOT / "backends/ffmpeg.exe").open("xb") as output:
+        output.write(package.read("VideoVoice/backends/ffmpeg.exe"))
+    native_sources(ROOT / ".build/qwen")
 
 
 def smoke():
